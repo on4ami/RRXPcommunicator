@@ -1,0 +1,254 @@
+RRXP communicator - change log
+==============================
+1.2.3  2026-10-16
+- corrected package 2026-10-17: browser userscript 6.3 routes GUI/URL-marked
+  second-VFO windows through /freq2 and /set2; second-VFO writes are
+  frequency-only while the normal active-VFO path retains frequency and mode
+- regression tests cover tracked-VFO marker detection, endpoint selection,
+  second-VFO payload safety and the unchanged normal active-VFO payload
+- multi-user capacity: CAT WebSocket guarantees at least 25 simultaneous users;
+  default max_clients is 32 and the supported range is 25-256
+- burst resilience: TCP listen backlog raised from 5 to 128 for simultaneous
+  browser connections/reconnections
+- central deployment: GUI exposes [wsrigctl] host; rrx.js accepts a CAT ws/wss
+  URL from window.RRXP_CAT_WS_URL, ?catws=, or localStorage rrxp_cat_ws_url
+- diagnostics: /cat/status includes minimum_supported_clients=25 and
+  listen_backlog=128 in addition to active slots and configured capacity
+- configuration safety: max_clients values below 25 are raised to 25 and values
+  above 256 are limited to 256, with a warning in the log
+- load tests: 32 simultaneous connection burst; 500 frequency/mode polling
+  cycles distributed over 25 concurrent clients; cross-client writes verified
+- documentation and version metadata updated for release 1.2.3
+
+1.2.2  2026-10-16
+- CAT web frontend: explicit RFC 6455 endpoint /proxy with subprotocol
+  rrxp-cat-v1 and rigctl extended-response compatibility
+- four SDRs: [wsrigctl] max_clients defaults to 4; four browser workers can
+  poll and write concurrently, while a fifth receives HTTP 503/Retry-After
+- diagnostics: GET /cat/status reports release, endpoint, subprotocol,
+  connected clients, maximum clients and occupied slots
+- security/protocol: CAT path and Origin validation, masked client frames,
+  binary-frame rejection and no blind echo of unsupported subprotocols
+- web frontend: cat_worker.js reconnects with bounded backoff, preserves
+  pending writes, bounds queues and uses 127.0.0.1 instead of ambiguous
+  localhost; rrx.js configures and labels each worker
+- GUI: Settings exposes Maximum CAT frontends and identifies /proxy
+- tests: four concurrent browser clients, fifth-client refusal, extended
+  rigctl frequency/mode polling and writes, status, Origin/path restrictions
+  and unmasked-frame rejection
+- documentation and version metadata updated for release 1.2.2
+
+1.2.1  2026-10-11
+- fix: CW-L/CW-R selections are no longer suppressed as SDR echoes and therefore
+  no longer jump back to CW-U on writable rig backends
+- fix: RRXP receiver mapping now treats CW as CW-U/USB and CWR as CW-L/LSB,
+  correcting the reversed display/operation with the Yaesu FTDX101D
+- diagnostics: debug logging shows raw rig mode, mapped RRXP mode and current mode
+- documentation and version metadata updated for release 1.2.1
+
+1.2.0  2026-10-10
+- major product release: the Icom LAN control path, configuration schema,
+  GUI settings and packaging are delivered together as the 1.2 release line
+- N1MM Logger+: RadioInfo XML receiver on UDP port 12060; frequency values in
+  N1MM's 10-Hz units are converted to Hz and can control RRXP/rig frequency
+- N1MM Logger+: mode mapping (CW/SSB/RTTY/digital), radio 1/2 or receive-focus
+  selection, split/TX-frequency tracking and optional N1MM-initiated TX state
+- [n1mm] configuration, CLI switches, GUI Settings fields, dashboard service
+  status and sender-IP allowlist; safe default binds to 127.0.0.1
+- icomtcp: integrated the supplied Icom LAN transport directly into
+  rrxp_communicator.py; no separate icomtcp.py runtime file is required
+- icomtcp backend: UDP login/session token, keep-alive, CI-V polling and writes,
+  frequency/mode parsing, VFO-B command 0x25, timeout and clean shutdown
+- configuration and CLI: icomtcp_host, icomtcp_port, icomtcp_user,
+  icomtcp_password, icomtcp_timeout, icomtcp_heartbeat and icomtcp_local_ip
+- GUI Settings: icomtcp backend and all LAN/CI-V fields, including a password
+  input; --show-config and command-line override logs redact password values
+- CW/SDR: suppresses the exact recent legacy 500 Hz/configured-pitch browser
+  echo when CW offset is disabled, while preserving normal tuning requests
+- tests: simulated Icom UDP endpoint, CI-V framing/parsing/writes and HTTP CW
+  feedback regression coverage, plus N1MM XML/unit conversion/filter/UDP tests
+- release engineering: version metadata, documentation, release notes,
+  PyInstaller inputs, Windows build scripts and share/full packaging aligned
+  on 1.2.0
+
+1.1.21  2026-10-09
+- omnirig: debug logging of every OmniRig value that changes (FreqA, FreqB,
+  Freq, Mode, Split, Vfo, Tx) with the OmniRig constant name, e.g.
+  "omnirig Split: 0x00010000 -> 0x00008000 (SPLITON)"
+- omnirig: "no Split/Vfo state" only after 5 s on-line, with the raw values;
+  detection keeps running and logs "TX VFO from OmniRig Split" when it starts
+- omnirig: unknown Mode values and a missing VFO B frequency are logged once
+- engine: debug "rig->B ... kHz"; start-up line shows mode and other VFO
+- FTDX-9000V2.ini (OmniRig rig file): extra status command FT; for split
+
+1.1.20  2026-10-08
+- omnirig: TX VFO read from OmniRig - Split (PM_SPLITON = TX on VFO B,
+  PM_SPLITOFF = VFO A), else Vfo (AB = TX B, BA = TX A). [rig]
+  omnirig_tx_vfo = auto | split | vfo | off; option --omnirig-tx-vfo.
+  Log "omnirig: TX VFO from OmniRig Split", "rig TX VFO = B (split)"
+- GUI: separate sound card for the 2nd-VFO browser windows (Dashboard /
+  Settings > Audio output > 2nd VFO windows, [gui] audio_output_2; empty =
+  same as the main windows)
+- Mode mapping matrix (Settings > Mode mapping, [modemap]) for rigs that
+  report or expect a mode wrongly, e.g. CW / CW-R swapped:
+  read_<rig mode> = <RRXP mode>, write_<RRXP mode> = <rig mode>.
+  Applied in the rig thread for every backend; log "mode map: ..."
+- GUI: hrdip_split_button and omnirig_tx_vfo in Settings > Rig connection
+
+1.1.19  2026-10-08
+- hrdip: TX VFO read from HRD's Split button (get button-select):
+  split on = TX on VFO B, off = TX on VFO A (log "rig TX VFO = B (split)").
+  [rig] hrdip_split_button = auto finds the button (log "HRD buttons = ...");
+  a name selects it, empty switches it off. Option --hrdip-split-button.
+  GET /vfos returns tx_known = true with hrdip
+
+1.1.18  2026-10-08
+  * GUI: the TX VFO is marked on the dashboard (coloured frame, frequency
+    and "TX" tag), independent of the ACTIVE mark. Colour selectable in
+    Settings > Dashboard ([gui] tx_vfo_color, default #c62828)
+  * TX VFO: [gui] tx_vfo = auto | A | B. auto = as reported by the rig;
+    the engine reads it from Kenwood / Yaesu CAT ("FT;" = FT0/FT1, log
+    "rig TX VFO = B (split)"); other backends: the active VFO
+  * Engine: GET /vfos also returns tx_vfo and tx_known
+
+1.1.17  2026-10-08
+  * GUI: dashboard shows VFO A and VFO B side by side; the active VFO is
+    marked, click a VFO to make it active; "Tune 2nd" sets the frequency
+    of the 2nd VFO (the one that is not active)
+  * GUI: SDR windows that track the 2nd VFO: "2nd" button per receiver,
+    "2nd VFO" per bookmark and quick buttons on the dashboard. Window title
+    "RRXP [2nd VFO] - ...". The 2nd-VFO window follows and tunes the 2nd
+    VFO; the mode follows the rig (it is never written from that window)
+  * Engine: GET /vfos (both VFOs), GET /freq2 and POST /set2 (2nd VFO) on
+    port 8765; absolute 2nd-VFO writes ("opp_freq") in the rig loop
+  * Browser script 6.3: 2nd-VFO mode when started by the GUI or with
+    #rrxp_vfo=2 in the address (Tampermonkey)
+
+1.1.16  2026-10-06
+  * GUI: choice of external browser (Settings > External browser): Windows
+    default, an installed browser (Edge, Chrome, Firefox, Brave, Opera,
+    Vivaldi - found in the registry and the usual install folders) or any
+    program path. Test button opens the browser-script install page.
+    Stored in [gui] external_browser; falls back to the Windows default
+    when the program is missing (log: "external browser not found")
+  * GUI: the "System" buttons are now called "External"
+  * Share: make_share.bat builds release\RRXP_communicator_<version>_share.zip
+    with rrxp_communicator.default.ini (backend omnirig, callsign N0CALL,
+    DX cluster off, no logins, no sound card) instead of your own INI;
+    -Source adds the source files; safety check for personal data
+  * Install: install.bat / install_gui.bat take the newest EXE (main folder
+    or dist\) - an old copy in the main folder was installed before
+
+1.1.15  2026-10-06
+  * Browser script 6.2 fix: UberSDR showed "Rate limit exceeded" and
+    reconnected while turning the dial. Causes: every 10 Hz dial step was
+    sent to UberSDR at once, and the page title (1 kHz resolution) made the
+    script see its own tuning as a manual change (rig <-> UberSDR loop).
+    Now: 1 kHz tolerance when reading UberSDR, writes only after the dial
+    is still for 0.4 s and at most once per second, a 15 s pause when the
+    page reports a rate limit, exact Hz kept for the next write, tune()
+    no longer used (may reconnect)
+  * Browser script: rig -> SDR compares with the last sent frequency to the
+    Hz (10 Hz dial steps were lost within a 20 Hz tolerance)
+
+1.1.14  2026-10-06
+  * Browser script 6.1 (rrxp_sdr_sync.user.js): two-way sync for classic
+    WebSDR pages (PA3FWM type, e.g. Twente :8901). Before, the built-in
+    browser of rrxp_gui.exe had no WebSDR support: only the start frequency
+    from "open at rig frequency" (?tune=) was used. Frequency via
+    setfreqif()/setfreq() and nominalfreq() or the frequency field, mode via
+    set_mode(). Pages without a readable mode sync the frequency only.
+    Extra @include for host names containing "websdr".
+  * GUI fix: website login no longer sent up front as a Basic
+    "Authorization" header (bev.rrxp.be uses Digest and dropped the
+    connection: ERR_EMPTY_RESPONSE); the server's challenge is answered
+
+1.1.13  2026-10-06
+  * DX cluster: login commands ([dxcluster] command) were often not sent.
+    AR-Cluster sends its prompt ("N0CALL de NC7J 06-Oct 1230Z arc6>")
+    without a line end, sometimes followed by a bell character; the client
+    only looked for it in complete lines. The prompt is now also found in
+    unfinished data and then removed, so it is no longer glued in front of
+    the next spot. If no prompt is recognised, the commands are sent once
+    at the first spot.
+  * DX cluster: log "[dxc] cluster prompt seen, commands sent: ..." and the
+    next 15 non-spot lines from the cluster ("cluster: ...") to show its
+    answer to the commands; other non-spot lines at debug level
+  * DX cluster: control characters (bell etc.) removed from cluster lines
+  * dxcluster_client.py: supported_bands_only now defaults to False (the
+    engine passes False since 1.1.12; band filter only for the RRXP receiver)
+
+1.1.12  2026-10-06
+  * DX spots: the 160/80/40 m band filter now applies only to what is sent
+    to the RRXP receiver. The DX cluster client receives all bands; the
+    GUI (DX spots page) asks /spots?all=1 and shows every spot.
+    New [dxcluster] rrxp_bands = 160,80,40 (bands for the RRXP receiver);
+    all_bands = yes sends all bands to the RRXP receiver as before.
+    Option --dx-rrxp-bands. Log: "DX spot ... (GUI only, not sent to RRXP)"
+  * /spots on ports 4531 and 8765: ?all=1 = all bands, without = RRXP bands
+
+1.1.11  2026-10-06
+  * GUI fix: map background blocked ("API KEY REQUIRED" from CARTO,
+    "Access blocked" from OpenStreetMap). The GUI downloads each tile with
+    an identifying User-Agent (incl. the [dxcluster] callsign), max. 2
+    downloads at a time per server, and keeps it 30 days in
+    %LOCALAPPDATA%\RRXP_communicator\tilecache.
+    Map styles: Esri street map (default), Esri satellite, OpenStreetMap
+  * GUI: tiles served on a local address; fallback through the GUI API
+  * GUI fix: map could be created twice ("Map container is already
+    initialized"); "Map" next to a receiver waits until the map is ready
+  * GUI: Tools > "Map tile cache folder"
+  * Install: no "pause" at the end of install.bat / install_gui.bat
+  * Install: install_gui.bat works without install.bat; install.bat finds
+    dist\rrxp_communicator.exe, shows the version from rrxp_version.py and
+    -Uninstall also removes the GUI shortcuts
+
+1.1.10  2026-10-06
+  * GUI: CARTO map tiles replaced by Esri / OpenStreetMap (superseded by
+    1.1.11)
+
+1.1.9  2026-10-06
+  * GUI: DX spots page (table, filters, Tune, badge for new spots)
+  * GUI: receiver types OpenWebRX and UberSDR
+  * GUI: public receiver lists KiwiSDR / Web-888 (rx.linkfanel.net),
+    rx-tx.info (HF only) and the UberSDR instance directory
+  * GUI: "HF only" filter; "open at rig frequency"
+  * Browser script 6.0: sync for OpenWebRX / OpenWebRX+ and UberSDR
+
+1.1.8  2026-10-06
+  * GUI: DX spots in the sidebar, Receivers page, public KiwiSDR / Web-888
+    list, Map page (Leaflet)
+
+1.1.7  2026-10-05
+  * GUI fix: "WebView2 setup failed (CoreWebView2 can only be accessed from
+    the UI thread)"; log line "[gui] no saved login for <address>"
+
+1.1.6  2026-10-05
+  * GUI fix: saved website login sent with every request (Authorization
+    header); "Test tone" through Windows (WinMM) on the chosen device
+
+1.1.5  2026-10-05
+  * GUI fix: sound-card selection on http:// sites; early audio injection;
+    microphone permission through WebView2; [audio] log lines
+
+1.1.4  2026-10-05
+  * GUI: website logins (HTTP basic auth), [browser_auth], DPAPI encrypted
+
+1.1.3  2026-10-05
+  * Build: program icon; documentation in release and install folder
+  * New rrxp_gui.exe: control panel with built-in web browser, contains
+    the complete engine; audio output (sound card) selection
+
+1.1.2  2026-10-05
+  * hrdip: mode dropdown search; TMate2 RTTY/FSK as DATA; build scripts
+
+1.1.1  2026-10-05
+  * hrdip: "Main Mode" dropdown (FTDX-9000); version tracking
+
+1.1.0  2026-10-05
+  * New backend hrdip: Ham Radio Deluxe Rig Control IP server (TCP 7809)
+
+1.0.0  2026-10-04
+  * Baseline: backends hrd/kenwood/yaesu/icom/omnirig/rigctld, TMate2,
+    SDR userscripts (HTTP 8765), rigctld server 4532, WebSocket + /spots
+    on 4531, DX cluster client, encoder direction options (*_reverse)

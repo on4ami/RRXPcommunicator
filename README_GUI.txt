@@ -1,0 +1,250 @@
+RRXP communicator GUI 1.2.3  (rrxp_gui.exe)
+============================================
+Control panel with built-in web browser for RRXP communicator 1.2.3.
+rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
+needed to use the GUI (it stays available for console use).
+Do not run both at the same time: they use the same ports.
+
+Requirements: Windows 10/11 (Edge WebView2 runtime is built in).
+The Map page and the public receiver lists need internet access.
+
+PAGES
+  Dashboard  Start / Stop / Restart the engine, audio output (sound card),
+             live frequency + mode, mode/band/VFO buttons, tune by kHz,
+             service status, quick-open bookmarks
+  DX spots   Live DX-cluster spots (see below). The navigation button shows
+             the number of new spots.
+  Receivers  WebSDR, KiwiSDR, Web-888, OpenWebRX, UberSDR and other
+             receivers, grouped by type and sorted by location
+  Map        Zoomable world map with all receivers as coloured pins
+  Settings   Audio output, external browser, website logins, rig backend,
+             TMate2, CW pitch, DX cluster, servers, public receiver list
+             addresses; raw INI editor
+  Browser    Bookmarks and "open any address" in the built-in browser
+  Log        Live engine log, filter, follow, copy, save to file
+  Tools      Port check, /spots test, effective settings, COM ports, docs,
+             folders (program, INI, map tile cache)
+
+CAT WEB FRONTEND FOR AT LEAST 25 USERS (new in 1.2.3)
+  Settings > CAT WebSocket / RRXP receiver exposes Bind address and Maximum CAT
+  users. The service guarantees at least 25 slots and defaults to 32. The TCP
+  connection backlog is 128 for simultaneous reconnect bursts.
+
+      ws://127.0.0.1:4531/proxy       subprotocol rrxp-cat-v1
+      http://127.0.0.1:4531/cat/status
+
+      [wsrigctl]
+      enabled = yes
+      host = 0.0.0.0
+      port = 4531
+      max_clients = 32
+      allowed_origins = https://receiver.example
+
+  Every user page starts one cat_worker.js worker. Configure the central endpoint
+  with window.RRXP_CAT_WS_URL, ?catws=..., or localStorage rrxp_cat_ws_url.
+  The dashboard service row is CAT WebSocket /proxy + /spots. At capacity the
+  next client receives HTTP 503 and retries. /spots remains outside CAT slots.
+
+  Remote deployment requires a trusted-LAN firewall rule for TCP 4531 and the
+  exact frontend Origin. HTTPS pages require WSS through an authenticated TLS
+  reverse proxy. Origin filtering alone is not user authentication.
+
+
+
+ICOM LAN CONTROL (new in 1.2.0)
+  backend = icomtcp controls an Icom network transceiver such as the
+  IC-7300MK2. The historical backend name says TCP, but the radio service uses
+  UDP session framing around standard CI-V packets. The transport is integrated
+  in rrxp_communicator.py; no separate icomtcp.py is required.
+      [rig]
+      backend = icomtcp
+      icomtcp_host = 192.0.2.10       documentation example; use the radio address
+      icomtcp_port = 50001
+      icomtcp_user = python_client
+      icomtcp_password = your_radio_password
+      icomtcp_timeout = 3.0
+      icomtcp_heartbeat = 0.5
+      civ_address = 0x94
+      civ_controller = 0xE0
+      civ_cmd25 = yes
+  The password is redacted by --show-config and in override logging. LAN control
+  is CAT only; receiver audio continues through the SDR/browser route.
+
+
+N1MM+ RADIOINFO UDP (new in 1.2.0)
+  RRXP can receive N1MM Logger+ RadioInfo XML on UDP port 12060. In N1MM+ open
+  Config > Configure Ports > Broadcast Data, tick Radio, and set the destination
+  to 127.0.0.1:12060. Configure RRXP under Settings > N1MM+ RadioInfo (UDP).
+      [n1mm]
+      enabled = yes
+      host = 127.0.0.1
+      port = 12060
+      radio_nr = 0                 0 = N1MM receive focus; or 1 / 2
+      control_frequency = yes
+      control_mode = yes
+      track_split = yes
+      track_tx = no
+      allowed_senders = 127.0.0.1
+  N1MM frequency fields use 10-Hz units; RRXP converts them to Hz. Split
+  RadioInfo can update the second-VFO display and TX-VFO marker. IsTransmitting
+  is disabled by default because N1MM only reports transmissions it initiated,
+  not an external microphone PTT or CW paddle.
+
+
+TX VFO WITH OMNIRIG (new in 1.1.20)
+  With backend omnirig the TX VFO comes from OmniRig: Split on = TX on
+  VFO B, off = VFO A; when the rig definition has no Split state, Vfo
+  (AB = TX B, BA = TX A) is used. Keep Settings > Dashboard > TX VFO on auto.
+      [rig]
+      omnirig_tx_vfo = auto     auto | split | vfo | off
+  Log: "omnirig: TX VFO from OmniRig Split". When the rig definition
+  reports neither, the log says so: choose TX VFO A or B by hand.
+SOUND CARD FOR 2ND-VFO WINDOWS (new in 1.1.20)
+  Dashboard (or Settings) > Audio output > "2nd VFO windows": windows
+  opened with 2nd / 2nd VFO (title "RRXP [2nd VFO]") play on that device.
+      [gui]
+      audio_output_2 =          empty = same as the main windows
+MODE MAPPING (new in 1.1.20)
+  Settings > Mode mapping: matrix for rigs that report or expect a mode
+  wrongly (e.g. CW and CW-R swapped). Left column: mode the rig reports ->
+  mode RRXP uses; right column: mode RRXP sets -> mode sent to the rig.
+  "Swap CW / CW-R" fills the usual fix. Works for every backend.
+      [modemap]
+      read_cw = cw-r
+      read_cw-r = cw
+      write_cw = cw-r
+      write_cw-r = cw
+TX VFO WITH HAM RADIO DELUXE (new in 1.1.19)
+  With backend hrdip the TX VFO comes from HRD's Split button:
+  split on = TX on VFO B, split off = TX on VFO A. Keep Settings >
+  Dashboard > TX VFO on "auto".
+      [rig]
+      hrdip_split_button = auto     auto | <button name> | empty = off
+  The log shows "HRD buttons = ..." and "hrdip: TX VFO from button 'Split'".
+  No Split button found: copy the right name from "HRD buttons = ..." into
+  hrdip_split_button. The hrd backend (virtual COM port) is not covered.
+TX VFO (new in 1.1.18)
+  The VFO that transmits is marked on the dashboard: coloured frame and
+  frequency plus a "TX" tag (the green frame stays for the ACTIVE VFO).
+  Settings > Dashboard:
+    TX VFO          auto | A | B   ([gui] tx_vfo)
+                    auto = as reported by the rig. Kenwood and Yaesu CAT
+                    report it ("FT;"), so split shows TX on the other VFO
+                    (log: "rig TX VFO = B (split)"). Other backends (HRD COM
+                    port, Icom, rigctld): the active VFO - choose A or B
+                    by hand when you work split.
+    TX VFO colour   colour picker  ([gui] tx_vfo_color, default #c62828)
+  Hover a VFO to see where the TX VFO comes from.
+
+2ND VFO (new in 1.1.17)
+  Dashboard: VFO A and VFO B side by side, the active VFO is marked
+  ACTIVE. Click a VFO to make it active. "Tune 2nd" sets the 2nd VFO
+  (the one that is not active) without changing the active VFO.
+  SDR window on the 2nd VFO:
+    Receivers -> "2nd" next to a receiver, Browser -> "2nd VFO" next to a
+    bookmark, or the "Open SDR on the 2nd VFO" buttons on the dashboard.
+    Title "RRXP [2nd VFO] - ...". The window follows the 2nd VFO and tuning
+    on the page moves the 2nd VFO. The mode follows the rig; the 2nd-VFO
+    window never changes the rig mode.
+  Works for WebSDR, KiwiSDR, Web-888, OpenWebRX and UberSDR. The RRXP
+  receiver (bev.rrxp.be) connects itself to port 4531 and always follows
+  the active VFO.
+  The rig must report its other VFO (log: no "VFO B disabled" / "other VFO
+  not readable"). In a normal browser with Tampermonkey: add #rrxp_vfo=2 to
+  the address (not for OpenWebRX, which uses the # part itself).
+  Engine API (port 8765): GET /vfos, GET /freq2, POST /set2 {"freq_khz": ...}
+
+EXTERNAL BROWSER (new in 1.1.16)
+  The "External" buttons (formerly "System") open a page outside the GUI,
+  in a normal browser - for example the one where Tampermonkey and the RRXP
+  sync script are installed.
+  Settings -> "External browser":
+    * choose "Windows default browser" or an installed browser (Edge,
+      Chrome, Firefox, Brave, Opera, Vivaldi are found automatically), or
+    * type the path of any other program in the field below the list
+    * Test opens the browser-script install page in that browser
+    * Apply saves the choice
+      [gui]
+      external_browser = C:\Program Files\Mozilla Firefox\firefox.exe
+  Empty = Windows default. When the chosen program is missing, the Windows
+  default is used and the log says "[gui] external browser not found".
+
+DX SPOTS PAGE
+  Live spots from the engine's DX cluster connection (/spots, port 4531),
+  newest on top: age, frequency, call, mode, band, locator, spotter, comment.
+  * Click a row (or Tune): the rig goes to the spot frequency. With
+    "set mode on click": CW -> CW, SSB -> LSB below 10 MHz / USB above
+    (60 m USB), FT8/FT4/digital -> DATA-U, RTTY -> RTTY.
+  * Filters: search (call, spotter, locator, comment), band, mode
+    (CW / SSB / DIG), max age. "Clear" empties the list.
+  * The page shows spots on ALL bands. The band filter only applies to the
+    RRXP receiver (bev.rrxp.be):
+        [dxcluster]
+        rrxp_bands = 160,80,40      bands sent to the RRXP receiver
+        all_bands  = no             yes = send all bands to the RRXP receiver
+  * Filtering on the cluster itself (AR-Cluster, e.g. dxc.ng7m.com):
+        command = Set DX Filter Not Skimmer AND Freq<=30000
+    The log shows "[dxc] cluster prompt seen, commands sent: ..." and the
+    cluster's answer as "cluster: ...".
+
+SDR RECEIVERS
+  Types and map colours: WebSDR orange, KiwiSDR blue, Web-888 green,
+  OpenWebRX teal, UberSDR pink, other purple (own receivers larger).
+  Filters: search, type, HF only (default), only own, only with position.
+  Public lists (Receivers -> "Public receiver lists" -> Download):
+    KiwiSDR / Web-888   rx.linkfanel.net/kiwisdr_com.js
+    rx-tx.info          "Map of SDR Receivers" with the Band = HF filter
+    UberSDR             instances.ubersdr.org
+  Buttons per receiver: Open (built-in browser), External, Map, star = keep
+  as own receiver. "open at rig frequency": KiwiSDR/Web-888 ?f=7074usb,
+  WebSDR ?tune=7074usb, UberSDR ?freq=7074000&mode=usb.
+
+RIG SYNC PER RECEIVER TYPE (browser script 6.2)
+  KiwiSDR / Web-888   two-way
+  WebSDR (PA3FWM)     two-way (frequency; mode when the page shows it)
+  OpenWebRX(+)        two-way inside the band of the selected profile
+  UberSDR             two-way when the page offers a tuning function;
+                      writes are delayed until the dial stops (0.4 s, max.
+                      1 per second, 15 s pause on "Rate limit exceeded")
+  In the built-in browser the script is injected automatically. In Edge /
+  Firefox install it via http://127.0.0.1:8765/install (Tampermonkey) and
+  disable older WebSDR/KiwiSDR sync scripts.
+
+MAP
+  Map styles: Esri street map (default), Esri satellite, OpenStreetMap.
+  Tiles are downloaded by the GUI (identifying User-Agent, max. 2 at a time
+  per server) and cached 30 days in %LOCALAPPDATA%\RRXP_communicator\tilecache.
+
+AUDIO OUTPUT (SOUND CARD)
+  Dashboard (or Settings) -> "Audio output" -> choose the device -> Apply.
+      [gui]
+      Leave audio_output empty for the system default.
+  * Restart the GUI once after the first selection.
+  * "Test tone" plays 0.6 s of 700 Hz directly through Windows.
+  * Pages opened with "External" are not routed: use the Windows volume
+    mixer for that browser.
+
+WEBSITE LOGINS
+  Settings -> "Website logins" -> + Add login -> address, username,
+  password -> Save logins.   [browser_auth] site1 = URL | user | dpapi:...
+  The GUI answers the site's login request when the site asks for it;
+  no login header is sent up front (that broke bev.rrxp.be, Digest).
+
+COMMAND LINE
+  rrxp_gui.exe --autostart      start the engine when the GUI opens
+  rrxp_gui.exe --devtools       browser developer tools (troubleshooting)
+  rrxp_gui.exe --version
+  rrxp_gui.exe --audio-select   enable sound-card selection without a saved device
+  rrxp_gui.exe --engine [options]   engine only (same options as rrxp_communicator.exe)
+
+BUILD, INSTALL, SHARE (source folder)
+  build_windows.bat, build_gui.bat     -> dist\*.exe and release\RRXP_communicator_<v>\
+  install.bat, install_gui.bat         install on this PC (newest EXE is taken)
+  make_share.bat [-Source]             release\RRXP_communicator_<v>_share.zip for
+                                       other users: default INI (backend omnirig,
+                                       callsign N0CALL), no personal data
+
+NOTES
+  * The GUI uses the INI in its install folder
+    (%LOCALAPPDATA%\RRXP_communicator\rrxp_communicator.ini).
+  * Audio on SDR pages starts after a click in the page (browser rule).

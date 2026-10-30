@@ -1,0 +1,5 @@
+# RRXP communicator runtime dependencies
+pyserial>=3.5
+hidapi>=0.14
+bitstruct>=8.17
+pywin32>=306; sys_platform == "win32"
