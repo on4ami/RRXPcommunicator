@@ -1,0 +1,14 @@
+.venv/
+build/
+dist/
+release/
+__pycache__/
+*.py[cod]
+*.log
+*.bak
+*.tmp
+rrxp_communicator.ini
+rrxp_communicator.ini.*
+rrxp_gui_windows.json
+rrxp_gui_*.json
+rrxp_log_*

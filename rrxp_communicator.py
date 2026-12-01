@@ -78,6 +78,7 @@ from tmate2_display_driver import TMate2Display
 from dxcluster_client import DXClusterClient
 
 from rrxp_version import __version__, VERSION_DATE
+import rrxp_wsjtx_log as wsjtx_log
 APP_NAME = "RRXP communicator"
 LOG = logging.getLogger("rrxp")
 RLOG = logging.getLogger("rigctl")
@@ -2549,6 +2550,8 @@ EXT_HEADER = {"f": "get_freq", "F": "set_freq", "m": "get_mode",
               "S": "set_split_vfo"}
 EXT_KEYS = {"f": ["Frequency"], "m": ["Mode", "Passband"], "v": ["VFO"],
             "t": ["PTT"], "s": ["Split", "TX VFO"]}
+# Optional leading VFO argument (hamlib --vfo style): value = "A" or "B"; None = current VFO
+_VFO_TOKENS = {"VFOA": "A", "MAIN": "A", "VFOB": "B", "SUB": "B", "CURRVFO": None, "CURR": None}
 
 
 class Rigctl:
@@ -2611,12 +2614,28 @@ class Rigctl:
             fields.append("RPRT 0")
         return sep.join(fields) + "\n"
 
+    @staticmethod
+    def _split_vfo(args: list[str]) -> tuple[bool, list[str]]:
+        """Strip an optional VFO token; True when it addresses the non-active (second) VFO."""
+        if args and args[0].upper() in _VFO_TOKENS:
+            v = _VFO_TOKENS[args[0].upper()]
+            return (v is not None and v != ACTIVE_VFO), args[1:]
+        return False, args
+
     def _run(self, cmd: str, args: list[str]) -> str:
         try:
+            other = False
+            if cmd in ("f", "F", "m", "M"):
+                other, args = self._split_vfo(args)
             if cmd == "f":
+                if other:
+                    return f"{int(round((get_state().get('freq_b_khz') or 0) * 1000))}\n"
                 return f"{self._freq_hz()}\n"
             if cmd == "F":
-                request_active_freq(int(float(args[0])), self.source)
+                if other:
+                    request_opposite_freq(int(float(args[0])), self.source)
+                else:
+                    request_active_freq(int(float(args[0])), self.source)
                 return RPRT_OK
             if cmd == "m":
                 m = self._mode()
@@ -2795,7 +2814,8 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
             req += chunk
             if len(req) > 16384:
                 return None
-        lines = req.decode("latin-1").split("\r\n")
+        head, _, self._body = req.partition(b"\r\n\r\n")
+        lines = head.decode("latin-1").split("\r\n")
         first = lines[0].split()
         if len(first) < 2:
             return None
@@ -2885,6 +2905,91 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
         self._http_reply("200 OK", {**common, "Content-Type": "application/json; charset=utf-8",
                                     "Cache-Control": "no-store"}, body)
 
+    def _serve_wsjtx_log(self, method: str, hdr: dict[str, str]) -> None:
+        """QSO from the RRXPV2 web app (WinKeyer panel, F12 Log) as WSJT-X UDP messages
+        (type 5 QSO Logged + type 12 Logged ADIF) to a logbook program. Only for origins in
+        allowed_origins; logbook host and port come from the user's profile in the web app."""
+        origin = hdr.get("origin", "").rstrip("/")
+        allowed = bool(origin) and origin in self.allowed_origins
+        cors = {"Access-Control-Allow-Origin": origin if allowed else "null",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Allow-Private-Network": "true", "Vary": "Origin",
+                "Content-Type": "application/json"}
+        if not allowed:
+            self._http_reply("403 Forbidden", cors, b'{"error":"origin not allowed"}')
+            return
+        if method == "OPTIONS":
+            self._http_reply("204 No Content", cors)
+            return
+        if method != "POST":
+            self._http_reply("405 Method Not Allowed", cors, b"{}")
+            return
+        try:
+            n = int(hdr.get("content-length", "0"))
+            if n > 8192:
+                raise ValueError("too large")
+            body = self._body
+            while len(body) < n:
+                chunk = self.request.recv(n - len(body))
+                if not chunk:
+                    break
+                body += chunk
+            q = wsjtx_log.parse(json.loads(body[:n] or b"{}"))
+            sent = wsjtx_log.send(q)
+            RLOG.info("QSO %s %.3f kHz %s logged via UDP (%s, %d datagrams) to %s:%d",
+                      q["call"], q["freq_hz"] / 1000, q["mode"], q["format"], sent, q["host"], q["port"])
+            self._http_reply("200 OK", cors, json.dumps(
+                {"ok": True, "sent": sent, "to": f"{q['host']}:{q['port']}"}).encode())
+        except (ValueError, KeyError, TypeError) as exc:
+            self._http_reply("400 Bad Request", cors, json.dumps({"error": str(exc) or "bad request"}).encode())
+        except OSError as exc:
+            RLOG.warning("WSJT-X UDP log failed: %s", exc)
+            self._http_reply("502 Bad Gateway", cors, json.dumps({"error": str(exc)}).encode())
+
+    def _serve_credentials(self, method: str, hdr: dict[str, str]) -> None:
+        """Per-origin storage of the RRXPV2 login; only for origins listed in allowed_origins."""
+        origin = hdr.get("origin", "").rstrip("/")
+        allowed = bool(origin) and origin in self.allowed_origins
+        cors = {"Access-Control-Allow-Origin": origin if allowed else "null",
+                "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin",
+                "Access-Control-Allow-Private-Network": "true",
+                "Content-Type": "application/json"}
+        if not allowed:
+            self._http_reply("403 Forbidden", cors, b'{"error":"origin not allowed"}')
+            return
+        if method == "OPTIONS":
+            self._http_reply("204 No Content", cors)
+            return
+        import rrxp_credentials as credentials
+        try:
+            if method == "GET":
+                self._http_reply("200 OK", cors, json.dumps(credentials.get(origin) or {}).encode())
+            elif method == "PUT":
+                n = int(hdr.get("content-length", "0"))
+                if not 0 < n <= 4096:
+                    raise ValueError
+                body = self._body
+                while len(body) < n:
+                    chunk = self.request.recv(n - len(body))
+                    if not chunk:
+                        break
+                    body += chunk
+                d = json.loads(body[:n] or b"{}")
+                u, p = d.get("username"), d.get("password")
+                if not (isinstance(u, str) and isinstance(p, str) and u and p):
+                    raise ValueError
+                credentials.put(origin, u, p)
+                self._http_reply("200 OK", cors, b'{"ok":true}')
+            elif method == "DELETE":
+                credentials.delete(origin)
+                self._http_reply("200 OK", cors, b'{"ok":true}')
+            else:
+                self._http_reply("405 Method Not Allowed", cors, b"{}")
+        except (ValueError, OSError):
+            self._http_reply("400 Bad Request", cors, b'{"error":"bad request"}')
+
     def _handshake(self, method: str, path: str, hdr: dict[str, str]) -> bool:
         origin = hdr.get("origin", "")
         key = hdr.get("sec-websocket-key")
@@ -2919,6 +3024,12 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
                 return
             if path == CAT_STATUS_PATH:
                 self._serve_cat_status(method, hdr.get("origin", ""))
+                return
+            if path == "/credentials":
+                self._serve_credentials(method, hdr)
+                return
+            if path == "/wsjtx-log":
+                self._serve_wsjtx_log(method, hdr)
                 return
             if path != CAT_WS_PATH:
                 self._http_reply("404 Not Found", {"Content-Type": "text/plain; charset=utf-8"},

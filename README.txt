@@ -1,4 +1,4 @@
-RRXP communicator 1.2.3
+RRXP communicator 1.4.2
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -27,7 +27,7 @@ PORTS (all 127.0.0.1 by default - no firewall rule needed)
   7373  outgoing to the DX cluster
 
 INSTALL ON A TARGET PC (no Python needed)
-  1. Unzip RRXPcommunicator_1.2.3.zip to a temporary folder
+  1. Unzip RRXP_communicator_1.4.2.zip to a temporary folder
   2. install.bat          console program, INI, shortcuts
        install.bat -Target D:\RRXP     other folder
        install.bat -Firewall           (as administrator) only for LAN access
@@ -39,6 +39,10 @@ INSTALL ON A TARGET PC (no Python needed)
        TMate2: off when you have none
        External browser, Website logins
      -> Save & restart engine
+       New releases can later be downloaded and installed from the GUI's
+       Dashboard. The GUI asks before installing and preserves personal settings.
+       To update a console installation in another folder, select that folder in
+       the Dashboard update controls.
   5. Browser script for Edge/Firefox (Tampermonkey): open
      http://127.0.0.1:8765/install and click Install (version 6.3)
   An existing INI is never overwritten (new defaults: rrxp_communicator.ini.new).
