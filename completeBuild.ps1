@@ -1,6 +1,6 @@
-﻿cd "D:\RRXPcommunicator"
+﻿cd "D:\RRXP\RRXPcommunicator"
 
-powershell -ExecutionPolicy Bypass -File .\completeBuild.ps1
+#powershell -ExecutionPolicy Bypass -File .\completeBuild.ps1
 
 .\build_windows.bat
 .\build_gui.bat

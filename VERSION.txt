@@ -1,0 +1,3 @@
+RRXP communicator 1.2.0
+Major release - N1MM+ UDP update
+Release date: 2026-10-10

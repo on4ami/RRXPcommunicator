@@ -312,6 +312,99 @@ GM_SHIM = r"""
 
 
 # --------------------------------------------------------------------------- #
+# WinKeyer bridge for the built-in browser (1.4.3)
+# --------------------------------------------------------------------------- #
+# WebView2 does not keep a Web Serial permission between starts, so the RRXPV2
+# page asked for the WinKeyer COM port every time. With [winkeyer] port set,
+# this script (added before the page's own scripts) gives navigator.serial a
+# virtual port that talks to ws://127.0.0.1:<wsrigctl port>/winkeyer, where the
+# communicator opens the real COM port. No picker, nothing to remember.
+WINKEYER_JS = r"""
+(function(){
+ /* RRXP communicator 1.4.3: virtual Web Serial port for the WinKeyer.
+    RRXP communicator opens the COM port from [winkeyer] port itself, so the
+    page never needs the browser's COM-port picker (WebView2 forgets that choice). */
+ try {
+ if (window.__rrxpWinKeyer || !navigator.serial) return;
+ window.__rrxpWinKeyer = true;
+ var CFG = %CFG%;
+ function allowed(o){ o = String(o || '').toLowerCase(); return CFG.origins.some(function(p){
+   p = String(p || '').toLowerCase().replace(/\/+$/, ''); var i = p.indexOf('://*.');
+   if (i < 0) return o === p;
+   var pre = p.slice(0, i + 3), dom = p.slice(i + 5);
+   if (o.indexOf(pre) !== 0) return false;
+   var rest = o.slice(pre.length);
+   return rest === dom || rest.slice(-(dom.length + 1)) === '.' + dom; }); }
+ if (CFG.origins && CFG.origins.length && !allowed(location.origin)) return;
+ var INFO = {usbVendorId: 0x5252, usbProductId: 0x574B};
+ var S = navigator.serial;
+ var realGet = S.getPorts ? S.getPorts.bind(S) : function(){ return Promise.resolve([]); };
+ function err(name, msg){ try { return new DOMException(msg, name); } catch (e) { var x = new Error(msg); x.name = name; return x; } }
+ function VPort(){ this.readable = null; this.writable = null; this._ws = null; this._ctl = null; }
+ VPort.prototype.getInfo = function(){ return {usbVendorId: INFO.usbVendorId, usbProductId: INFO.usbProductId}; };
+ VPort.prototype.getSignals = function(){ return Promise.resolve({dataCarrierDetect:false, clearToSend:true, ringIndicator:false, dataSetReady:true}); };
+ VPort.prototype.setSignals = function(){ return Promise.resolve(); };
+ VPort.prototype.forget = function(){ return Promise.resolve(); };
+ VPort.prototype.addEventListener = function(){}; VPort.prototype.removeEventListener = function(){};
+ VPort.prototype._newReadable = function(){
+   var self = this;
+   self.readable = new ReadableStream({
+     start: function(c){ self._ctl = c; },
+     cancel: function(){ self._ctl = null; if (self._ws) setTimeout(function(){ if (self._ws && !self._ctl) self._newReadable(); }, 0); }
+   });
+ };
+ VPort.prototype._lost = function(reason){
+   var c = this._ctl; this._ctl = null; this._ws = null; this.readable = null; this.writable = null;
+   if (c) { try { c.error(err('NetworkError', reason || 'WinKeyer connection to RRXP communicator lost')); } catch (e) {} }
+ };
+ VPort.prototype.open = function(opts){
+   var self = this; opts = opts || {};
+   if (self._ws) return Promise.reject(err('InvalidStateError', 'The port is already open.'));
+   return new Promise(function(resolve, reject){
+     var url = CFG.url + '?baud=' + encodeURIComponent(opts.baudRate || 1200) + '&stop=' + encodeURIComponent(opts.stopBits || 2);
+     var ws, done = false;
+     try { ws = new WebSocket(url); } catch (e) { reject(err('NetworkError', String(e))); return; }
+     ws.binaryType = 'arraybuffer';
+     var timer = setTimeout(function(){ if (!done) { done = true; try { ws.close(); } catch (e) {}
+       reject(err('NetworkError', 'RRXP communicator does not answer for the WinKeyer (' + CFG.port + ') - is the engine running?')); } }, 5000);
+     ws.onmessage = function(ev){
+       if (!done) {
+         var hello = {}; try { hello = JSON.parse(ev.data); } catch (e) {}
+         done = true; clearTimeout(timer);
+         if (!hello.ok) { try { ws.close(); } catch (e) {} reject(err('NetworkError', 'RRXP communicator: ' + (hello.error || 'WinKeyer port not available'))); return; }
+         self._ws = ws; self._newReadable();
+         self.writable = new WritableStream({ write: function(chunk){
+           if (!self._ws || self._ws.readyState !== 1) throw err('NetworkError', 'WinKeyer connection to RRXP communicator lost');
+           self._ws.send(chunk instanceof ArrayBuffer ? chunk : new Uint8Array(chunk.buffer || chunk, chunk.byteOffset || 0, chunk.byteLength));
+         }});
+         console.log('[RRXP] WinKeyer via RRXP communicator on ' + (hello.port || CFG.port));
+         resolve();
+         return;
+       }
+       if (typeof ev.data !== 'string' && self._ctl) { try { self._ctl.enqueue(new Uint8Array(ev.data)); } catch (e) {} }
+     };
+     ws.onerror = function(){ if (!done) { done = true; clearTimeout(timer);
+       reject(err('NetworkError', 'RRXP communicator WinKeyer bridge not reachable (' + CFG.url + ') - engine running, port in use, or origin not in [winkeyer] allowed_origins?')); } };
+     ws.onclose = function(){ if (!done) { done = true; clearTimeout(timer);
+         reject(err('NetworkError', 'RRXP communicator refused the WinKeyer connection')); return; }
+       if (self._ws === ws) self._lost(); };
+   });
+ };
+ VPort.prototype.close = function(){
+   var ws = this._ws, c = this._ctl; this._ws = null; this._ctl = null; this.readable = null; this.writable = null;
+   if (c) { try { c.close(); } catch (e) {} }
+   if (ws) { try { ws.close(1000); } catch (e) {} }
+   return Promise.resolve();
+ };
+ var vport = new VPort();
+ S.requestPort = function(){ return Promise.resolve(vport); };
+ S.getPorts = function(){ return realGet().then(function(list){ return [vport].concat(list || []); }, function(){ return [vport]; }); };
+ } catch (e) { console.error('[RRXP] WinKeyer bridge script error', e); }
+})();
+"""
+
+
+# --------------------------------------------------------------------------- #
 # Audio output selection for the built-in browser
 # --------------------------------------------------------------------------- #
 _MMDEV_RENDER = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
@@ -1766,10 +1859,11 @@ class Api:
                 return form, obj
         return form, None
 
-    def _native_setup(self, w, login=None, audio_label="", allow_media=False) -> dict:
+    def _native_setup(self, w, login=None, audio_label="", allow_media=False,
+                      winkeyer_js="") -> dict:
         """On the window's UI thread: basic-auth answer, microphone permission
         and the audio script injected at document creation in every frame."""
-        res = {"core": False, "auth": False, "audio": False, "perm": False}
+        res = {"core": False, "auth": False, "audio": False, "perm": False, "winkeyer": False}
         try:
             from System import Action                                # pythonnet
             form, control = self._webview_control(w)
@@ -1858,6 +1952,8 @@ class Api:
                 if audio_label:
                     step("audio", lambda: core.AddScriptToExecuteOnDocumentCreatedAsync(
                         self.audio_js(audio_label)))
+                if winkeyer_js:
+                    step("winkeyer", lambda: core.AddScriptToExecuteOnDocumentCreatedAsync(winkeyer_js))
 
             res["header"] = False
             err = {}
@@ -2012,7 +2108,12 @@ class Api:
             if not state["ready"]:
                 state["ready"] = True
                 self._attach_geometry_events(geometry_key, w, (640, 420))
-                res = self._native_setup(w, login, label, allow_media=bool(label))
+                wk_js = self.winkeyer_js()
+                res = self._native_setup(w, login, label, allow_media=bool(label), winkeyer_js=wk_js)
+                if wk_js:
+                    self.engine.add(f"[gui] {w.title}: WinKeyer via RRXP communicator on "
+                                    f"{self._winkeyer_port()}"
+                                    + ("" if res.get("winkeyer") else " - NOT active (WebView2 script failed)"))
                 if label:
                     self.engine.add(f"[gui] {w.title}: audio -> '{label}' "
                                     f"({'early injection' if res['audio'] else 'late injection only'})")
@@ -2104,6 +2205,21 @@ class Api:
         threading.Thread(target=play_tone, args=(dev,), daemon=True).start()
         self.engine.add(f"[gui] test tone on {name}")
         return {"ok": True, "msg": f"700 Hz test tone on {name}"}
+
+    def _winkeyer_port(self) -> str:
+        return (ini_read_values(self._ini_text()).get("winkeyer", {}).get("port") or "").strip()
+
+    def winkeyer_js(self) -> str:
+        port = self._winkeyer_port()
+        if not port:
+            return ""
+        v = ini_read_values(self._ini_text())
+        origins = sorted({o.strip().rstrip("/") for o in (
+            (v.get("wsrigctl", {}).get("allowed_origins") or "") + " "
+            + (v.get("winkeyer", {}).get("allowed_origins") or "")).replace(",", " ").split()})
+        cfg = {"url": f"ws://127.0.0.1:{self._ports()['ws']}/winkeyer", "port": port,
+               "origins": origins}
+        return WINKEYER_JS.replace("%CFG%", json.dumps(cfg))
 
     def audio_js(self, label):
         return AUDIO_JS.replace("%LABEL%", json.dumps((label or "").strip()))
@@ -2275,7 +2391,14 @@ def main() -> int:
             api._native_setup(win, allow_media=True)
         if autostart:
             api.start()
-    webview.start(on_start, debug="--devtools" in sys.argv)
+    # Interne browser NIET in privemodus: anders vergeet WebView2 localStorage bij elke start
+    # (WinKeyer-instellingen, logboek-UDP-poort, taal, bewaarde login ... van de RRXP-pagina).
+    storage = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "RRXP communicator", "webview")
+    try:
+        os.makedirs(storage, exist_ok=True)
+    except OSError:
+        storage = None
+    webview.start(on_start, debug="--devtools" in sys.argv, private_mode=False, storage_path=storage)
     api._closing.set()
     api.engine.stop()
     return 0

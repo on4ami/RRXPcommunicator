@@ -1,0 +1,73 @@
+RRXP communicator 1.2.3 - test report
+=====================================
+Release date: 2026-10-16
+Corrected package validation: 2026-10-17
+Environment: Linux source, protocol, load and documentation validation
+
+Result: PASS
+
+1. Capacity contract
+--------------------
+- Enforced minimum simultaneous CAT users: 25.
+- Default simultaneous CAT users: 32.
+- Supported configuration maximum: 256.
+- TCP connection backlog: 128.
+- /cat/status exposes minimum_supported_clients and listen_backlog.
+
+2. Multi-user CAT load and regression suite
+-------------------------------------------
+4 tests passed.
+- 32 WebSocket clients connected concurrently in one burst and negotiated
+  rrxp-cat-v1 on /proxy.
+- 25 clients remained active and each completed 20 batched frequency/mode poll
+  cycles: 500 request/response cycles total.
+- Frequency and mode writes from one client were visible to other clients.
+- The 33rd simultaneous client received HTTP 503 and Retry-After: 2.
+- max_clients normalization was verified at 25, 32 and 256.
+- Wrong path returned 404; wrong Origin returned 403.
+- An unmasked client frame was rejected.
+
+3. Frontend and central deployment
+----------------------------------
+- cat_worker.js and rrx.js passed node --check.
+- Browser userscript 6.3 passed node --check.
+- 5 tracked-VFO regression checks passed: GUI and URL marker detection,
+  /freq2 and /set2 routing, frequency-only second-VFO writes, and unchanged
+  frequency+mode payloads for the normal active-VFO path.
+- rrx.js contains all supported endpoint sources:
+  window.RRXP_CAT_WS_URL, query parameter catws and localStorage
+  rrxp_cat_ws_url, with localhost fallback.
+- rrxp_gui.html exposes Bind address and Maximum CAT users and documents the
+  enforced 25-256 range.
+- All DOCX generator scripts passed node --check.
+
+4. Python
+---------
+- rrxp_communicator.py compiled.
+- rrxp_gui.py compiled.
+- rrxp_version.py compiled.
+- tests/test_cat_frontend.py compiled.
+- tests/test_tracked_vfo_userscript.py compiled.
+
+5. Documentation
+----------------
+- All three DOCX files contain release 1.2.3 and the values 25 and 32.
+- DOCX rendering: Dutch overview 6 pages, installation guide 10 pages, release
+  notes 4 pages; 20 pages total.
+- Every rendered page was visually inspected. No clipping, overlap, broken
+  tables, missing glyphs or header/footer defects were found.
+- Accessibility audits found no high-severity issue. Medium notices concern
+  intentional note/code layout tables without header rows.
+
+6. Package checks
+-----------------
+- Version metadata: 1.2.3 dated 2026-10-16.
+- RRXP_communicator_1.2.3.patch contains the changes from 1.2.2.
+- MANIFEST.txt, SHA256SUMS.txt and ZIP integrity are verified during packaging.
+
+Limitations
+-----------
+- Load testing used local loopback and simulated shared rig state. Validate the
+  intended LAN/reverse-proxy path and physical transceiver before production.
+- All users share one rig; simultaneous writes use last accepted command wins.
+- No new Windows EXE was built in this Linux environment.

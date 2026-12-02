@@ -78,6 +78,7 @@ from tmate2_display_driver import TMate2Display
 from dxcluster_client import DXClusterClient
 
 from rrxp_version import __version__, VERSION_DATE
+import rrxp_wsjtx_log as wsjtx_log
 APP_NAME = "RRXP communicator"
 LOG = logging.getLogger("rrxp")
 RLOG = logging.getLogger("rigctl")
@@ -2549,6 +2550,8 @@ EXT_HEADER = {"f": "get_freq", "F": "set_freq", "m": "get_mode",
               "S": "set_split_vfo"}
 EXT_KEYS = {"f": ["Frequency"], "m": ["Mode", "Passband"], "v": ["VFO"],
             "t": ["PTT"], "s": ["Split", "TX VFO"]}
+# Optional leading VFO argument (hamlib --vfo style): value = "A" or "B"; None = current VFO
+_VFO_TOKENS = {"VFOA": "A", "MAIN": "A", "VFOB": "B", "SUB": "B", "CURRVFO": None, "CURR": None}
 
 
 class Rigctl:
@@ -2611,12 +2614,28 @@ class Rigctl:
             fields.append("RPRT 0")
         return sep.join(fields) + "\n"
 
+    @staticmethod
+    def _split_vfo(args: list[str]) -> tuple[bool, list[str]]:
+        """Strip an optional VFO token; True when it addresses the non-active (second) VFO."""
+        if args and args[0].upper() in _VFO_TOKENS:
+            v = _VFO_TOKENS[args[0].upper()]
+            return (v is not None and v != ACTIVE_VFO), args[1:]
+        return False, args
+
     def _run(self, cmd: str, args: list[str]) -> str:
         try:
+            other = False
+            if cmd in ("f", "F", "m", "M"):
+                other, args = self._split_vfo(args)
             if cmd == "f":
+                if other:
+                    return f"{int(round((get_state().get('freq_b_khz') or 0) * 1000))}\n"
                 return f"{self._freq_hz()}\n"
             if cmd == "F":
-                request_active_freq(int(float(args[0])), self.source)
+                if other:
+                    request_opposite_freq(int(float(args[0])), self.source)
+                else:
+                    request_active_freq(int(float(args[0])), self.source)
                 return RPRT_OK
             if cmd == "m":
                 m = self._mode()
@@ -2686,6 +2705,35 @@ class _RigctldTcpHandler(socketserver.StreamRequestHandler):
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 CAT_WS_PATH = "/proxy"
 CAT_STATUS_PATH = "/cat/status"
+WINKEYER_WS_PATH = "/winkeyer"
+
+
+def origin_allowed(origin: str, patterns) -> bool:
+    """Exact origin match, or a wildcard subdomain pattern such as
+    https://*.rrxp.be (scheme and port must match; the bare domain too)."""
+    origin = (origin or "").strip().rstrip("/").lower()
+    if not origin:
+        return False
+    o = urlparse(origin)
+    for pat in patterns:
+        pat = (pat or "").strip().rstrip("/").lower()
+        if not pat:
+            continue
+        if "*." not in pat:
+            if origin == pat:
+                return True
+            continue
+        scheme, _, rest = pat.partition("://")
+        if not rest.startswith("*."):
+            continue
+        hostport = rest[2:]
+        domain, _, port = hostport.partition(":")
+        host = o.hostname or ""
+        if (o.scheme == scheme and (o.port or None) == (int(port) if port.isdigit() else None)
+                and (host == domain or host.endswith("." + domain))):
+            return True
+    return False
+WINKEYER_BAUDS = (1200, 9600)
 CAT_SUBPROTOCOL = "rrxp-cat-v1"
 CAT_MIN_CLIENTS = 25
 CAT_DEFAULT_CLIENTS = 32
@@ -2751,6 +2799,13 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
     max_clients: int = CAT_DEFAULT_CLIENTS
     _clients: set[int] = set()
     _clients_lock = threading.Lock()
+    # WinKeyer bridge (1.4.3): the RRXP built-in browser gives the RRXPV2 page a
+    # virtual Web Serial port that talks to this WebSocket, so the page never
+    # needs the browser's COM-port picker. One client at a time.
+    winkeyer_port: str = ""
+    winkeyer_origins: set = set()
+    winkeyer_opener = None            # tests: callable(port, baud, stopbits) -> serial-like
+    _wk_lock = threading.Lock()
 
     @classmethod
     def _claim_client_slot(cls) -> Optional[int]:
@@ -2795,7 +2850,8 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
             req += chunk
             if len(req) > 16384:
                 return None
-        lines = req.decode("latin-1").split("\r\n")
+        head, _, self._body = req.partition(b"\r\n\r\n")
+        lines = head.decode("latin-1").split("\r\n")
         first = lines[0].split()
         if len(first) < 2:
             return None
@@ -2885,13 +2941,208 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
         self._http_reply("200 OK", {**common, "Content-Type": "application/json; charset=utf-8",
                                     "Cache-Control": "no-store"}, body)
 
-    def _handshake(self, method: str, path: str, hdr: dict[str, str]) -> bool:
+    def _serve_wsjtx_log(self, method: str, hdr: dict[str, str]) -> None:
+        """QSO from the RRXPV2 web app (WinKeyer panel, F12 Log) as WSJT-X UDP messages
+        (type 5 QSO Logged + type 12 Logged ADIF) to a logbook program. Only for origins in
+        allowed_origins; logbook host and port come from the user's profile in the web app."""
+        origin = hdr.get("origin", "").rstrip("/")
+        allowed = bool(origin) and origin in self.allowed_origins
+        cors = {"Access-Control-Allow-Origin": origin if allowed else "null",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Allow-Private-Network": "true", "Vary": "Origin",
+                "Content-Type": "application/json"}
+        if not allowed:
+            self._http_reply("403 Forbidden", cors, b'{"error":"origin not allowed"}')
+            return
+        if method == "OPTIONS":
+            self._http_reply("204 No Content", cors)
+            return
+        if method != "POST":
+            self._http_reply("405 Method Not Allowed", cors, b"{}")
+            return
+        try:
+            n = int(hdr.get("content-length", "0"))
+            if n > 8192:
+                raise ValueError("too large")
+            body = self._body
+            while len(body) < n:
+                chunk = self.request.recv(n - len(body))
+                if not chunk:
+                    break
+                body += chunk
+            q = wsjtx_log.parse(json.loads(body[:n] or b"{}"))
+            sent = wsjtx_log.send(q)
+            RLOG.info("QSO %s %.3f kHz %s logged via UDP (%s, %d datagrams) to %s:%d",
+                      q["call"], q["freq_hz"] / 1000, q["mode"], q["format"], sent, q["host"], q["port"])
+            self._http_reply("200 OK", cors, json.dumps(
+                {"ok": True, "sent": sent, "to": f"{q['host']}:{q['port']}"}).encode())
+        except (ValueError, KeyError, TypeError) as exc:
+            self._http_reply("400 Bad Request", cors, json.dumps({"error": str(exc) or "bad request"}).encode())
+        except OSError as exc:
+            RLOG.warning("WSJT-X UDP log failed: %s", exc)
+            self._http_reply("502 Bad Gateway", cors, json.dumps({"error": str(exc)}).encode())
+
+    def _serve_credentials(self, method: str, hdr: dict[str, str]) -> None:
+        """Per-origin storage of the RRXPV2 login; only for origins listed in allowed_origins."""
+        origin = hdr.get("origin", "").rstrip("/")
+        allowed = bool(origin) and origin in self.allowed_origins
+        cors = {"Access-Control-Allow-Origin": origin if allowed else "null",
+                "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin",
+                "Access-Control-Allow-Private-Network": "true",
+                "Content-Type": "application/json"}
+        if not allowed:
+            self._http_reply("403 Forbidden", cors, b'{"error":"origin not allowed"}')
+            return
+        if method == "OPTIONS":
+            self._http_reply("204 No Content", cors)
+            return
+        import rrxp_credentials as credentials
+        try:
+            if method == "GET":
+                self._http_reply("200 OK", cors, json.dumps(credentials.get(origin) or {}).encode())
+            elif method == "PUT":
+                n = int(hdr.get("content-length", "0"))
+                if not 0 < n <= 4096:
+                    raise ValueError
+                body = self._body
+                while len(body) < n:
+                    chunk = self.request.recv(n - len(body))
+                    if not chunk:
+                        break
+                    body += chunk
+                d = json.loads(body[:n] or b"{}")
+                u, p = d.get("username"), d.get("password")
+                if not (isinstance(u, str) and isinstance(p, str) and u and p):
+                    raise ValueError
+                credentials.put(origin, u, p)
+                self._http_reply("200 OK", cors, b'{"ok":true}')
+            elif method == "DELETE":
+                credentials.delete(origin)
+                self._http_reply("200 OK", cors, b'{"ok":true}')
+            else:
+                self._http_reply("405 Method Not Allowed", cors, b"{}")
+        except (ValueError, OSError):
+            self._http_reply("400 Bad Request", cors, b'{"error":"bad request"}')
+
+    @classmethod
+    def winkeyer_allowed(cls) -> set:
+        """Origins for /winkeyer: [wsrigctl] allowed_origins + [winkeyer] allowed_origins.
+        Empty when neither is set (= any origin, like the CAT WebSocket)."""
+        return set(cls.allowed_origins) | set(cls.winkeyer_origins)
+
+    @staticmethod
+    def _open_winkeyer_serial(port: str, baud: int, stopbits: int):
+        ser = serial.serial_for_url(port, do_not_open=True) if "://" in port else serial.Serial()
+        if "://" not in port:
+            ser.port = port
+        ser.baudrate = baud
+        ser.bytesize = 8
+        ser.parity = serial.PARITY_NONE
+        ser.stopbits = serial.STOPBITS_TWO if stopbits == 2 else serial.STOPBITS_ONE
+        ser.timeout = 0.05
+        ser.write_timeout = 2
+        ser.open()
+        return ser
+
+    def _serve_winkeyer(self, method: str, raw_path: str, hdr: dict[str, str]) -> None:
+        """WebSocket <-> WinKeyer COM port. Binary frames carry the raw WinKeyer
+        bytes both ways; the first server frame is a JSON text frame
+        {"ok": true, "port": "COM5"} or {"ok": false, "error": "..."}."""
+        port = (self.winkeyer_port or "").strip()
+        if not port:
+            self._http_reply("404 Not Found", {"Content-Type": "text/plain; charset=utf-8"},
+                             b"WinKeyer bridge off: set [winkeyer] port in rrxp_communicator.ini\n")
+            return
+        if not self._wk_lock.acquire(blocking=False):
+            self._http_reply("409 Conflict", {"Content-Type": "text/plain; charset=utf-8"},
+                             b"WinKeyer already in use by another page\n")
+            return
+        ser = None
+        stop = threading.Event()
+        send_lock = threading.Lock()
+
+        def send(payload: bytes, opcode: int) -> None:
+            with send_lock:
+                _ws_send(self.request, payload, opcode)
+        try:
+            if not self._handshake(method, raw_path, hdr, self.winkeyer_allowed()):
+                RLOG.warning("WinKeyer bridge refused origin %r - add it to [winkeyer] allowed_origins",
+                             hdr.get("origin", ""))
+                return
+            q = parse_qs(urlparse(raw_path).query)
+            try:
+                baud = int(q.get("baud", ["1200"])[0])
+            except ValueError:
+                baud = 1200
+            baud = baud if baud in WINKEYER_BAUDS else 1200
+            stopbits = 1 if q.get("stop", ["2"])[0] == "1" else 2
+            opener = type(self).winkeyer_opener or self._open_winkeyer_serial  # class attr: no self binding
+            try:
+                ser = opener(port, baud, stopbits)
+            except Exception as exc:
+                RLOG.error("WinKeyer bridge: cannot open %s (%s)", port, exc)
+                send(json.dumps({"ok": False, "port": port,
+                                 "error": f"cannot open {port}: {exc}"}).encode(), 0x1)
+                send(struct.pack(">H", 1011), 0x8)
+                return
+            RLOG.info("WinKeyer bridge: %s open at %d baud for %s", port, baud,
+                      hdr.get("origin", "") or "-")
+            send(json.dumps({"ok": True, "port": port, "baud": baud}).encode(), 0x1)
+
+            def pump_serial():
+                try:
+                    while not stop.is_set():
+                        data = ser.read(64)
+                        if data:
+                            send(bytes(data), 0x2)
+                except Exception as exc:
+                    if not stop.is_set():
+                        RLOG.warning("WinKeyer bridge: %s read error (%s)", port, exc)
+                        try:
+                            send(struct.pack(">H", 1011), 0x8)
+                        except OSError:
+                            pass
+                        try:
+                            self.request.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+            reader = threading.Thread(target=pump_serial, name="winkeyer-rx", daemon=True)
+            reader.start()
+            while True:
+                fin, op, data = _ws_read_frame(self.request)
+                if op == 0x8:
+                    send(data[:2], 0x8)
+                    break
+                if op == 0x9:
+                    send(data, 0xA)
+                    continue
+                if op in (0x0, 0x2) and data:
+                    ser.write(data)
+        except (ConnectionError, OSError, ValueError):
+            pass
+        except Exception as exc:
+            RLOG.warning("WinKeyer bridge error: %s", exc)
+        finally:
+            stop.set()
+            if ser is not None:
+                try:
+                    ser.close()
+                except Exception:
+                    pass
+                RLOG.info("WinKeyer bridge: %s closed", port)
+            self._wk_lock.release()
+
+    def _handshake(self, method: str, path: str, hdr: dict[str, str],
+                   origins: Optional[set] = None) -> bool:
         origin = hdr.get("origin", "")
         key = hdr.get("sec-websocket-key")
         if method != "GET" or not key or "websocket" not in hdr.get("upgrade", "").lower():
             self.request.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
             return False
-        if self.allowed_origins and origin.rstrip("/") not in self.allowed_origins:
+        origins = self.allowed_origins if origins is None else origins
+        if origins and not origin_allowed(origin, origins):
             RLOG.warning("WS refused origin %r (not in allowed_origins)", origin)
             self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
             return False
@@ -2919,6 +3170,15 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
                 return
             if path == CAT_STATUS_PATH:
                 self._serve_cat_status(method, hdr.get("origin", ""))
+                return
+            if path == "/credentials":
+                self._serve_credentials(method, hdr)
+                return
+            if path == "/wsjtx-log":
+                self._serve_wsjtx_log(method, hdr)
+                return
+            if path == WINKEYER_WS_PATH:
+                self._serve_winkeyer(method, raw_path, hdr)
                 return
             if path != CAT_WS_PATH:
                 self._http_reply("404 Not Found", {"Content-Type": "text/plain; charset=utf-8"},
@@ -3240,6 +3500,10 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
             o.strip().rstrip("/") for o in origins.replace(",", " ").split() if o.strip()}
         _WsRigctlHandler.log_traffic = cfg.getboolean("wsrigctl", "log_traffic",
                                                       fallback=False)
+        _WsRigctlHandler.winkeyer_port = cfg.get("winkeyer", "port", fallback="").strip()
+        _WsRigctlHandler.winkeyer_origins = {
+            o.strip().rstrip("/") for o in cfg.get("winkeyer", "allowed_origins", fallback="")
+            .replace(",", " ").split() if o.strip()}
         requested_clients = cfg.getint("wsrigctl", "max_clients",
                                        fallback=CAT_DEFAULT_CLIENTS)
         _WsRigctlHandler.max_clients = normalize_cat_client_limit(requested_clients)
@@ -3258,6 +3522,10 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
                       "(origins: %s)", CAT_WS_PATH, CAT_SUBPROTOCOL,
                       _WsRigctlHandler.max_clients, CAT_STATUS_PATH, host, port,
                       ", ".join(sorted(_WsRigctlHandler.allowed_origins)) or "ANY")
+            if _WsRigctlHandler.winkeyer_port:
+                RLOG.info("WinKeyer bridge ws://%s:%d%s -> %s (origins: %s)", host, port,
+                          WINKEYER_WS_PATH, _WsRigctlHandler.winkeyer_port,
+                          ", ".join(sorted(_WsRigctlHandler.winkeyer_allowed())) or "ANY")
         except OSError as exc:
             RLOG.error("cannot open WebSocket %s:%d (%s) - close wsrigctld.exe",
                        host, port, exc)

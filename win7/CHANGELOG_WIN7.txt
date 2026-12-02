@@ -1,0 +1,65 @@
+RRXP communicator - Windows 7 edition - change log
+===================================================
+1.4.3-win7.1  2026-12-02
+- same as the normal 1.4.3: WinKeyer via RRXP communicator ([winkeyer] port),
+  so the RRXPV2 page no longer asks for the WinKeyer COM port every time
+  (WebView2 109 forgets the Web Serial permission too)
+
+1.4.2-win7.1  2026-12-02
+- fix: GUI dead on Windows 7 (WebView2 109): pywebview's JavaScript bridge is
+  never injected there (red bar: window.pywebview undefined, chrome.webview
+  true; debug log: no "page loaded"). The GUI now has its own fallback
+  bridge: the local tile server also answers POST /api/<method> (JSON),
+  protected by a random per-start token in the X-RRXP-Token header. After
+  3 s without pywebview the page switches to it; the sidebar then shows
+  "HTTP bridge" after the version
+- diagnostics: pywebview's own debug output now goes to rrxp_gui_debug.log
+  (its import reset the log level); if the bridge is still missing after
+  25 s all thread stacks are written to the log; pywebview version is read
+  from the package metadata
+- build_win7.ps1: PowerShell 2.0 support from Patrick's Win7 build
+  ($PSScriptRoot fallback, zip via Python instead of Compress-Archive);
+  $PSScriptRoot is now set before Set-Location
+
+1.4.2-win7  2026-12-02
+- rebased on RRXP communicator 1.4.2 (2026-12-01): VFO B over rigctl,
+  /credentials, /wsjtx-log (WSJT-X / N1MM, qth), GUI webview storage - all
+  unchanged; only the Windows 7 changes below are applied on top
+- Python 3.8: DXSpot without dataclass(slots); argparse --opt/--no-opt backport
+- GUI: WebView2 Runtime check, robust start-up of the Python bridge
+  (pywebviewready event OR polling), Leaflet loaded on demand, red
+  diagnostics bar and rrxp_gui_debug.log (see 1.2.3-win7.1)
+- build: rrxp_credentials.py and rrxp_wsjtx_log.py in build_win7.ps1 and as
+  hidden imports in rrxp_gui.spec; test_rrxp_regressions.py runs in the build
+- verified with Python 3.8: 32/32 tests and a live engine smoke test
+
+1.2.3-win7.1  2026-12-02
+- fix: GUI started but did not react on Windows 7 ("version ?", empty log,
+  no status). The page JS now starts on the pywebviewready event OR by
+  polling for window.pywebview.api, so a missed/early event no longer leaves
+  the UI dead
+- GUI: Leaflet (map library from unpkg.com) is no longer loaded parser-
+  blocking in <head>; it is loaded on demand when the Map page opens, so a
+  slow/blocked internet connection cannot stall the GUI start-up
+- GUI diagnostics: after 12 s without a Python bridge a red bar shows the
+  bridge state, browser version and JS errors; rrxp_gui_debug.log next to the
+  program records Python/Windows/WebView2/.NET versions, the pywebview
+  renderer, pywebview debug output and uncaught exceptions
+
+1.2.3-win7  2026-11-29
+- based on RRXP communicator 1.2.3 (2026-10-16); same engine, INI and protocols
+- Python 3.8 compatibility (Python 3.8.10 is the last release for Windows 7):
+  dxcluster_client.DXSpot no longer uses dataclass(slots=True) (3.10+);
+  rrxp_communicator uses argparse.BooleanOptionalAction when available and an
+  equivalent --opt/--no-opt backport on Python 3.8
+- GUI: start-up check for the Edge WebView2 runtime with a clear message;
+  Windows 7 needs WebView2 Runtime 109; --skip-webview2-check bypasses it
+- build: build_win7.bat/.ps1 with Python 3.8.10 32-bit and pinned
+  requirements-win7.txt (PyInstaller 5.13.2; PyInstaller 6 EXEs do not start
+  on Windows 7)
+- install: install_win7.bat + make_shortcut.vbs (batch/VBScript, works with
+  the PowerShell 2.0 of a stock Windows 7; firewall via netsh)
+- version 1.2.3-win7 (file version 1.2.3.7)
+- verified with Python 3.8.20: 26/26 tests (CAT frontend, 25/32-user load,
+  userscript tracked VFO, regressions) and a live engine smoke test
+  (rigctld backend, HTTP /freq /set, /cat/status, rigctld 4532)

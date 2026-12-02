@@ -1,0 +1,767 @@
+﻿<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>RRXP communicator</title>
+<style>
+:root{--blue:#1F4E79;--blue2:#2E6DA4;--bg:#F4F6F9;--card:#fff;--txt:#243447;--mut:#6B7785;--ok:#2E7D32;--bad:#C62828;--warn:#B26A00}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;display:flex;height:100vh}
+nav{width:200px;min-width:200px;background:var(--blue);color:#fff;display:flex;flex-direction:column;padding:14px 0 8px}
+nav h1{font-size:17px;margin:0 16px 2px}nav .ver{font-size:11px;opacity:.7;margin:0 16px 14px}
+nav button.nb{background:none;border:0;color:#DCE6F2;text-align:left;padding:10px 18px;font-size:14px;cursor:pointer;display:flex;align-items:center}
+nav button.nb.act,nav button.nb:hover{background:var(--blue2);color:#fff}
+nav .badge{margin-left:auto;background:#FFE08A;color:#3A2F00;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700}
+nav .foot{margin-top:auto;padding:12px 16px;font-size:12px}
+main{flex:1;overflow:auto;padding:18px 22px}
+section{display:none}section.act{display:block}
+h2{margin:0 0 14px;color:var(--blue);font-size:20px}h3{margin:0 0 10px;font-size:15px;color:var(--blue)}
+.card{background:var(--card);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:14px 16px;margin-bottom:14px}
+.row{display:flex;gap:14px;flex-wrap:wrap}.row>.card{flex:1;min-width:260px}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:5px;padding:7px 14px;cursor:pointer;font-size:13px;margin:2px}
+.btn:hover{background:var(--blue2)}.btn.sec{background:#E3E9F1;color:var(--txt)}.btn.red{background:var(--bad)}.btn.green{background:var(--ok)}
+.btn.sm{padding:3px 9px;font-size:12px}
+.btn:disabled{opacity:.45;cursor:default}
+.freq{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:1px;color:#102A43}
+.pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600;background:#E3E9F1}
+.pill.ok{background:#E2F0D9;color:var(--ok)}.pill.bad{background:#FDE3E3;color:var(--bad)}.pill.warn{background:#FFF0D6;color:var(--warn)}
+table{border-collapse:collapse;width:100%}td,th{padding:5px 6px;border-bottom:1px solid #EEF1F5;text-align:left;font-size:13px}
+th{color:var(--mut);font-weight:600}
+.grid{display:grid;grid-template-columns:230px 1fr;gap:7px 12px;align-items:center}
+.grid label{color:var(--mut);font-size:13px}.grid .hint{grid-column:2;font-size:11px;color:var(--mut);margin-top:-4px}
+input,select,textarea{font:inherit;padding:5px 7px;border:1px solid #C9D2DE;border-radius:4px;background:#fff;color:var(--txt)}
+input[type=text],input[type=number],select{width:100%}
+textarea{width:100%;font-family:Consolas,monospace;font-size:12.5px}
+.toast{position:fixed;right:18px;bottom:18px;background:#102A43;color:#fff;padding:10px 16px;border-radius:6px;opacity:0;transition:opacity .3s;max-width:520px;z-index:5000}
+.toast.show{opacity:.95}
+.modes .btn{min-width:62px}.small{font-size:12px;color:var(--mut)}
+.bm{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #EEF1F5}.bm .n{width:170px;font-weight:600}.bm .u{flex:1;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:auto;font-size:12px}
+#logbox{background:#0F1720;color:#D6E2EE;font-family:Consolas,monospace;font-size:12px;height:calc(100vh - 175px);overflow:auto;padding:10px;border-radius:6px;white-space:pre-wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.rxtype{display:flex;align-items:center;gap:8px;margin:14px 0 6px}
+.rxtbl td{vertical-align:middle}.rxtbl td.nm{font-weight:600;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rxtbl td.lc{color:var(--mut);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rxtbl td.ac{white-space:nowrap;text-align:right}
+.tag{font-size:10px;padding:1px 6px;border-radius:8px;background:#E8F0E0;color:#2E7D32;margin-left:6px}
+.tag.src{background:#EEF1F5;color:#6B7785}
+.inl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.inl label{white-space:nowrap}
+.inl select,.inl input[type=text]{width:auto}
+#rxmap{height:calc(100vh - 150px);border-radius:8px}
+.leaflet-popup-content{font-size:13px}.leaflet-popup-content .btn{padding:3px 9px;font-size:12px}
+.sptbl tr.sp{cursor:pointer}.sptbl tr.sp:hover td{background:#EEF4FB}
+.sptbl td.f{font-family:Consolas,monospace;font-weight:700;color:#1F4E79;white-space:nowrap}
+.sptbl td.c{font-weight:700}.sptbl tr.new td.c{color:var(--ok)}
+.sptbl td.cm{color:var(--mut);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srcrow{display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid #EEF1F5;font-size:13px}
+.srcrow .i{color:var(--mut);font-size:12px;flex:1}.srcrow .e{color:var(--bad)}
+.vfos{display:flex;gap:12px;margin-bottom:4px}
+.vbox{flex:1;border:2px solid #E3E9F1;border-radius:8px;padding:4px 10px;cursor:pointer}
+.vbox.act{border-color:var(--ok);background:#F3FAF0}.vbox .freq{font-size:34px}
+.vl{font-size:12px;color:var(--mut);font-weight:600}
+.atag{display:none;background:var(--ok);color:#fff;border-radius:8px;padding:0 6px;font-size:10px;margin-left:4px}
+.vbox.act .atag{display:inline-block}
+.vbox.tx{border-color:var(--txc,#c62828)!important;box-shadow:0 0 0 2px var(--txc,#c62828) inset}
+.vbox.tx .freq{color:var(--txc,#c62828)}
+.ttag{display:none;background:var(--txc,#c62828);color:#fff;border-radius:8px;padding:0 6px;font-size:10px;margin-left:4px}
+.vbox.tx .ttag{display:inline-block}
+</style></head>
+<body>
+<nav>
+  <h1>RRXP communicator</h1><div class="ver" id="ver">version ?</div>
+  <button class="nb act" data-p="dash">Dashboard</button>
+  <button class="nb" data-p="spotpage">DX spots <span class="badge" id="spotbadge" style="display:none">0</span></button>
+  <button class="nb" data-p="receivers">Receivers</button>
+  <button class="nb" data-p="mappage">Map</button>
+  <button class="nb" data-p="settings">Settings</button>
+  <button class="nb" data-p="browser">Browser</button>
+  <button class="nb" data-p="log">Log</button>
+  <button class="nb" data-p="tools">Tools &amp; help</button>
+  <div class="foot"><span id="navstate" class="pill">stopped</span></div>
+</nav>
+<main>
+<section id="dash" class="act">
+  <h2>Dashboard</h2>
+  <div class="card">
+    <button class="btn green" id="bStart" onclick="eng('start')">&#9654; Start</button>
+    <button class="btn red" id="bStop" onclick="eng('stop')">&#9632; Stop</button>
+    <button class="btn sec" onclick="eng('restart')">&#8635; Restart</button>
+    <label style="margin-left:14px"><input type="checkbox" id="dbg"> debug logging</label>
+    <span style="float:right" id="state" class="pill">stopped</span>
+  </div>
+  <div class="card">
+    <h3>&#128264; Audio output (sound card)</h3>
+    <div style="display:flex;gap:8px;align-items:center">
+        <span class="small" style="width:120px">Main windows</span>
+        <select class="aout" data-which="main" style="flex:1"></select>
+        <button class="btn sec" onclick="loadAudio()">Refresh</button>
+        <button class="btn sec" onclick="testAudio(this)">Test tone</button>
+        <button class="btn" onclick="setAudio(this)">Apply</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px" title="windows opened with 2nd / 2nd VFO (title RRXP [2nd VFO])">
+        <span class="small" style="width:120px">2nd VFO windows</span>
+        <select class="aout" data-which="second" style="flex:1"></select>
+        <button class="btn sec" style="visibility:hidden">Refresh</button>
+        <button class="btn sec" onclick="testAudio(this)">Test tone</button>
+        <button class="btn" onclick="setAudio(this)">Apply</button>
+      </div>
+    <div class="small aoutinfo" style="margin-top:6px">SDR audio of all built-in browser windows goes to this device (live switch).</div>
+  </div>
+  <div class="row">
+    <div class="card" style="flex:2">
+      <h3>Rig</h3>
+      <div class="vfos">
+        <div class="vbox" id="vboxA" onclick="vfo('A')" title="click = make VFO A active"><div class="vl">VFO A<span class="atag">ACTIVE</span><span class="ttag">TX</span></div><div class="freq" id="freq">--.---.---</div></div>
+        <div class="vbox" id="vboxB" onclick="vfo('B')" title="click = make VFO B active"><div class="vl">VFO B<span class="atag">ACTIVE</span><span class="ttag">TX</span></div><div class="freq" id="freqB">--.---.---</div></div>
+      </div>
+      <div class="small" style="margin:4px 0 8px">2nd VFO (<span id="vlabel2">B</span>):
+        <input type="text" id="qsyB" placeholder="kHz" style="width:110px" onkeydown="if(event.key==='Enter')qsyB()">
+        <button class="btn sec sm" onclick="qsyB()">Tune 2nd</button></div>
+      <div class="small" id="open2"></div>
+      <div style="margin:6px 0 12px"><span class="pill" id="mode">-</span> <span class="pill" id="vfo">VFO -</span>
+        <span class="pill" id="backend">backend -</span></div>
+      <div class="modes">
+        <button class="btn sec" onclick="mode('lsb')">LSB</button><button class="btn sec" onclick="mode('usb')">USB</button>
+        <button class="btn sec" onclick="mode('cw')">CW</button><button class="btn sec" onclick="mode('cw-r')">CW-R</button><button class="btn sec" onclick="mode('am')">AM</button>
+        <button class="btn sec" onclick="mode('fm')">FM</button>
+      </div>
+      <div style="margin-top:10px">
+        <input type="text" id="qsy" placeholder="kHz, e.g. 7066" style="width:160px" onkeydown="if(event.key==='Enter')qsy()">
+        <button class="btn" onclick="qsy()">Tune</button>
+        <span class="small">VFO</span> <button class="btn sec" onclick="vfo('A')">A</button><button class="btn sec" onclick="vfo('B')">B</button>
+      </div>
+      <div style="margin-top:10px" class="small">Bands: <span id="bands"></span></div>
+    </div>
+    <div class="card">
+      <h3>Services</h3>
+      <table id="svc"></table>
+      <div class="small" style="margin-top:8px" id="uptime"></div>
+    </div>
+  </div>
+  <div class="card"><h3>Quick open</h3><div id="quick"></div></div>
+</section>
+
+<section id="spotpage">
+  <h2>DX spots</h2>
+  <div class="card">
+    <div class="inl">
+      <input type="text" id="spq" placeholder="search call, spotter, locator or comment" style="flex:1;min-width:220px" oninput="renderSpots()">
+      <label>Band <select id="spband" onchange="renderSpots()"><option value="">all</option></select></label>
+      <label>Mode <select id="spmode" onchange="renderSpots()"><option value="">all</option><option>CW</option><option>SSB</option><option>DIG</option></select></label>
+      <label>Max age <select id="spage" onchange="renderSpots()"><option value="0">all</option><option value="300">5 min</option><option value="900">15 min</option><option value="1800">30 min</option><option value="3600">1 h</option></select></label>
+      <label><input type="checkbox" id="spsetmode" checked> set mode on click</label>
+      <button class="btn sec sm" onclick="API.clear_spots();spotData=[];renderSpots()">Clear</button>
+    </div>
+    <div class="small" style="margin-top:6px">Click a spot (or Tune) to put the rig on the spot frequency; TMate2 and SDR windows follow. <span id="spotstate"></span></div>
+  </div>
+  <div class="card">
+    <table class="sptbl"><thead><tr><th>Age</th><th>kHz</th><th>Call</th><th>Mode</th><th>Band</th><th>Locator</th><th>Spotter</th><th>Comment</th><th></th></tr></thead>
+    <tbody id="spotlist"></tbody></table>
+  </div>
+</section>
+
+<section id="receivers">
+  <h2>SDR receivers</h2>
+  <div class="card">
+    <div class="inl">
+      <input type="text" id="rxq" placeholder="search name, location or address" style="flex:1;min-width:220px" oninput="renderRx()">
+      <label><input type="checkbox" id="rxhf" checked onchange="renderRx()"> HF only</label>
+      <label><input type="checkbox" id="rxown" onchange="renderRx()"> only own</label>
+      <label><input type="checkbox" id="rxpos" onchange="renderRx()"> only with position</label>
+      <label><input type="checkbox" id="rxrig" checked> open at rig frequency</label>
+    </div>
+    <div class="inl" style="margin-top:8px" id="rxtypes"></div>
+  </div>
+  <div class="card">
+    <h3>Public receiver lists</h3>
+    <div id="srclist"></div>
+    <div class="inl" style="margin-top:8px">
+      <button class="btn" id="dlbtn" onclick="refreshPublic()">&#8681; Download selected lists</button>
+      <button class="btn sec" onclick="showPage('mappage')">&#127757; Show map</button>
+      <span class="small" id="rxinfo"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Add own receiver</h3>
+    <div class="inl">
+      <select id="nrType" style="width:120px"></select>
+      <input type="text" id="nrName" placeholder="name" style="width:170px">
+      <input type="text" id="nrUrl" placeholder="http://host:8073/" style="flex:1;min-width:200px">
+      <input type="text" id="nrLoc" placeholder="location (e.g. Enschede, NL)" style="width:190px">
+      <input type="text" id="nrPos" placeholder="locator JO32KF or lat, lon" style="width:170px">
+      <button class="btn" onclick="addRx()">Add</button>
+    </div>
+    <div class="small" style="margin-top:6px">Own receivers are also used for sound-card selection on http sites after a GUI restart.</div>
+  </div>
+  <div class="card" id="rxlist"></div>
+</section>
+
+<section id="mappage">
+  <h2 style="display:flex;align-items:center;gap:10px">Receiver map
+    <span class="small" id="mapinfo" style="font-weight:normal"></span></h2>
+  <div class="card" style="padding:8px"><div id="rxmap"></div></div>
+</section>
+
+<section id="settings">
+  <h2>Settings</h2>
+  <div class="card small">Changes are written to <b id="inipath"></b> (comments are kept, a .bak copy is made). Restart the engine to apply.</div>
+  <div class="card">
+    <h3>&#128264; Audio output (sound card)</h3>
+    <div style="display:flex;gap:8px;align-items:center">
+        <span class="small" style="width:120px">Main windows</span>
+        <select class="aout" data-which="main" style="flex:1"></select>
+        <button class="btn sec" onclick="loadAudio()">Refresh</button>
+        <button class="btn sec" onclick="testAudio(this)">Test tone</button>
+        <button class="btn" onclick="setAudio(this)">Apply</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px" title="windows opened with 2nd / 2nd VFO (title RRXP [2nd VFO])">
+        <span class="small" style="width:120px">2nd VFO windows</span>
+        <select class="aout" data-which="second" style="flex:1"></select>
+        <button class="btn sec" style="visibility:hidden">Refresh</button>
+        <button class="btn sec" onclick="testAudio(this)">Test tone</button>
+        <button class="btn" onclick="setAudio(this)">Apply</button>
+      </div>
+    <div class="small aoutinfo" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h3>&#127760; External browser</h3>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select id="extbr" style="flex:1"></select>
+      <button class="btn sec" onclick="loadBrowsers()">Refresh</button>
+      <button class="btn sec" onclick="testBrowser()">Test</button>
+      <button class="btn" onclick="setBrowser()">Apply</button>
+    </div>
+    <input type="text" id="extbrPath" placeholder="or another program: C:\...\browser.exe" style="margin-top:6px">
+    <div class="small" style="margin-top:6px">Used by the <b>External</b> buttons (receivers, map, bookmarks).
+      Choose the browser with Tampermonkey and the RRXP sync script installed.</div>
+  </div>
+  <div class="card">
+    <h3>&#128274; Website logins (built-in browser)</h3>
+    <div class="small" style="margin-bottom:8px">For sites that ask &ldquo;Sign in to access this site&rdquo; (e.g. the RRXP receiver).
+      Passwords are stored encrypted for this Windows user in <b>[browser_auth]</b>. Leave the password empty to keep the saved one.</div>
+    <table id="logins"></table>
+    <div style="margin-top:8px">
+      <button class="btn sec" onclick="addLogin()">+ Add login</button>
+      <button class="btn" onclick="saveLogins()">Save logins</button>
+    </div>
+  </div>
+  <div id="forms"></div>
+    <div class="card" id="mmcard">
+      <h3>Mode mapping</h3>
+      <div class="small" style="margin-bottom:8px">For rigs or rig definitions that report or expect a mode wrongly
+        (e.g. CW and CW-R swapped). Left: mode the rig reports &rarr; mode RRXP uses (dashboard, TMate2, SDR windows,
+        rigctl). Right: mode RRXP asks for &rarr; mode sent to the rig. Stored in <b>[modemap]</b>, all backends;
+        changed rows are highlighted. Save settings and restart the engine to apply.</div>
+      <table id="modemap"></table>
+      <div style="margin-top:8px">
+        <button class="btn sec" onclick="mmPreset('cwswap')">Swap CW / CW-R</button>
+        <button class="btn sec" onclick="mmPreset('reset')">Reset (no mapping)</button>
+      </div>
+    </div>
+  <div class="card">
+    <button class="btn" onclick="saveForms()">Save settings</button>
+    <button class="btn green" onclick="saveForms(true)">Save &amp; restart engine</button>
+    <button class="btn sec" onclick="loadForms()">Reload</button>
+    <button class="btn sec" onclick="toggleRaw()">Raw INI editor</button>
+  </div>
+  <div class="card" id="rawcard" style="display:none">
+    <h3>rrxp_communicator.ini</h3>
+    <textarea id="raw" rows="28" spellcheck="false"></textarea>
+    <div style="margin-top:8px"><button class="btn" onclick="saveRaw()">Save raw INI</button></div>
+  </div>
+</section>
+
+<section id="browser">
+  <h2>Built-in browser</h2>
+  <div class="card small">Pages open in their own window (Edge WebView2). With <b>sync</b> on, the RRXP sync script is injected automatically
+    (KiwiSDR, Web-888, OpenWebRX, UberSDR) &ndash; no Tampermonkey needed. SDR receivers: see <b>Receivers</b> and <b>Map</b>.</div>
+  <div class="card">
+    <h3>Bookmarks</h3>
+    <div id="bml"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+      <input type="text" id="bmName" placeholder="name" style="width:170px">
+      <input type="text" id="bmUrl" placeholder="http://..." style="flex:1">
+      <label><input type="checkbox" id="bmInj" checked> sync</label>
+      <button class="btn" onclick="addBm()">Add</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Open any address</h3>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input type="text" id="anyUrl" placeholder="http://websdr.example:8901/" style="flex:1" onkeydown="if(event.key==='Enter')openAny()">
+      <label><input type="checkbox" id="anyInj" checked> sync</label>
+      <button class="btn" onclick="openAny()">Open</button>
+      <button class="btn sec" onclick="openExt()">Open in external browser</button>
+    </div>
+  </div>
+</section>
+
+<section id="log">
+  <h2>Log</h2>
+  <div class="card" style="padding:10px">
+    <input type="text" id="flt" placeholder="filter (e.g. hrdip, dxc, WARNING)" style="width:300px">
+    <label><input type="checkbox" id="follow" checked> follow</label>
+    <button class="btn sec" onclick="$('logbox').textContent=''">Clear view</button>
+    <button class="btn sec" onclick="copyLog()">Copy</button><button class="btn sec" onclick="saveLog()">Save to file</button>
+  </div>
+  <div id="logbox"></div>
+</section>
+
+<section id="tools">
+  <h2>Tools &amp; help</h2>
+  <div class="row">
+    <div class="card"><h3>Diagnostics</h3>
+      <button class="btn" onclick="ports()">Check ports</button>
+      <button class="btn" onclick="spots()">Test /spots</button>
+      <button class="btn" onclick="showcfg()">Effective settings</button>
+      <button class="btn sec" onclick="comports()">List COM ports</button>
+      <pre id="toolout">-</pre></div>
+    <div class="card"><h3>Documents &amp; folders</h3>
+      <button class="btn sec" onclick="op('guide')">Installation guide</button>
+      <button class="btn sec" onclick="op('whatis')">What is (NL)</button>
+      <button class="btn sec" onclick="op('changelog')">Change log</button>
+      <button class="btn sec" onclick="op('readme')">README</button><br>
+      <button class="btn sec" onclick="op('folder')">Program folder</button>
+      <button class="btn sec" onclick="op('ini')">Open INI in editor</button>
+      <button class="btn sec" onclick="op('tiles')">Map tile cache folder</button>
+      <button class="btn sec" onclick="ext('/install')">Tampermonkey script install page</button>
+      <p class="small" id="about"></p></div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let API=null, logSeq=0, lastStatus={}, values={}, bms=[];
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),4000);}
+function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function showPage(p){
+  document.querySelectorAll('nav button.nb').forEach(x=>x.classList.toggle('act',x.dataset.p===p));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('act',s.id===p));
+  if(p==='settings')loadForms();
+  if(p==='receivers')loadRx();
+  if(p==='mappage')initMap();
+  if(p==='spotpage'){spotUnseen=0;updBadge();renderSpots();}}
+document.querySelectorAll('nav button.nb').forEach(b=>b.onclick=()=>showPage(b.dataset.p));
+$('flt').oninput=()=>{const f=$('flt').value.toLowerCase();document.querySelectorAll('#logbox div').forEach(d=>d.style.display=!f||d.textContent.toLowerCase().includes(f)?'':'none');};
+
+/* ---------------- engine ---------------- */
+async function eng(a){const r=a==='stop'?await API.stop():await API[a]($('dbg').checked);toast(r.msg);status();}
+async function mode(m){const r=await API.set_mode(m);if(!r.ok)toast(r.msg);}
+function updVfos(s){const act=(s.vfo||'A').toUpperCase();
+  let a=s.vfo_a_khz,b=s.vfo_b_khz;if(a===undefined&&b===undefined){a=act==='A'?s.freq_khz:null;b=act==='B'?s.freq_khz:null;}
+  $('freq').textContent=fmtFreq(a);$('freqB').textContent=fmtFreq(b);
+  $('vboxA').classList.toggle('act',act==='A');$('vboxB').classList.toggle('act',act==='B');$('vlabel2').textContent=act==='A'?'B':'A';
+  const set=(s.tx_vfo_set||'AUTO').toUpperCase(),tx=(set==='A'||set==='B')?set:((s.vfo_tx||act).toUpperCase());
+  document.documentElement.style.setProperty('--txc',s.tx_color||'#c62828');
+  $('vboxA').classList.toggle('tx',tx==='A');$('vboxB').classList.toggle('tx',tx==='B');
+  $('vboxA').title=$('vboxB').title='TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
+async function qsyB(){const r=await API.set_frequency2($('qsyB').value);if(!r.ok)toast(r.msg);}
+async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
+async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
+const BANDS=[['160',1840],['80',3650],['60',5357],['40',7066],['30',10120],['20',14200],['17',18120],['15',21200],['12',24940],['10',28500]];
+$('bands').innerHTML=BANDS.map(b=>`<button class="btn sec" onclick="API.set_frequency(${b[1]})">${b[0]}m</button>`).join('');
+function fmtFreq(k){if(k==null)return '--.---.---';const hz=Math.round(k*1000).toString().padStart(7,'0');
+  return hz.slice(0,-6).replace(/^0+(?=\d)/,'')+'.'+hz.slice(-6,-3)+'.'+hz.slice(-3);}
+async function status(){
+  const s=await API.status();lastStatus=s;
+  const st=s.running?(s.online?['running','ok']:['starting...','warn']):['stopped','bad'];
+  for(const id of ['state','navstate']){$(id).textContent=st[0];$(id).className='pill '+st[1];}
+  $('bStart').disabled=s.running;$('bStop').disabled=!s.running;
+  updVfos(s);$('mode').textContent=(s.mode||'-').toUpperCase();
+  $('vfo').textContent='VFO '+(s.vfo||'-');$('backend').textContent='backend '+(s.backend||'-');
+  const p=s.ports;$('svc').innerHTML=[['Browser script / API',p.http,s.online],['rigctld (WSJT-X, fldigi)',p.rigctld,s.online],['CAT WebSocket /proxy + /spots',p.ws,s.online],['N1MM+ RadioInfo UDP',p.n1mm,s.online&&s.n1mm_enabled]]
+    .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><span class="pill ${r[2]?'ok':''}">${r[2]?'up':'-'}</span></td></tr>`).join('');
+  let u=s.running?`uptime ${Math.floor(s.uptime/60)} min ${s.uptime%60} s`:(s.exit!=null&&s.exit!==0?`last exit code ${s.exit} - see Log`:'');
+  if(s.engine_version)u+=` - engine ${s.engine_version}`+(s.engine_version!==s.gui_version?` (GUI ${s.gui_version}!)`:'');
+  $('uptime').textContent=u;
+}
+async function pollLog(){
+  const r=await API.log(logSeq);logSeq=r.seq;if(!r.lines.length)return;
+  const box=$('logbox'),f=$('flt').value.toLowerCase(),frag=document.createDocumentFragment();
+  for(const l of r.lines){const d=document.createElement('div');d.textContent=l;
+    if(/ERROR|Traceback|FAILED|failed/.test(l))d.style.color='#FF7B7B';else if(/WARNING/.test(l))d.style.color='#FFCC66';else if(l.startsWith('====='))d.style.color='#7FD1FF';
+    if(f&&!l.toLowerCase().includes(f))d.style.display='none';frag.appendChild(d);}
+  box.appendChild(frag);while(box.childNodes.length>4000)box.removeChild(box.firstChild);
+  if($('follow').checked)box.scrollTop=box.scrollHeight;}
+function copyLog(){navigator.clipboard.writeText($('logbox').innerText);toast('log copied');}
+async function saveLog(){toast('saved: '+await API.save_log($('logbox').innerText));}
+
+/* ---------------- DX spots page ---------------- */
+let spotData=[], spotNow=0, spotSeen=0, spotMaxId=0, spotUnseen=0;
+const SPBANDS=['160','80','60','40','30','20','17','15','12','10','6','2'];
+$('spband').innerHTML+=SPBANDS.map(b=>`<option value="${b}">${b}m</option>`).join('');
+function bandOf(k){const t=[[1800,2000,'160'],[3500,4000,'80'],[5250,5450,'60'],[7000,7300,'40'],[10100,10150,'30'],[14000,14350,'20'],
+  [18068,18168,'17'],[21000,21450,'15'],[24890,24990,'12'],[28000,29700,'10'],[50000,54000,'6'],[144000,148000,'2']];
+  const b=t.find(x=>k>=x[0]&&k<=x[1]);return b?b[2]:'';}
+function spBand(s){return (s.band||bandOf(s.khz)).replace(/m$/i,'');}
+function modeClass(m){m=(m||'').toUpperCase();if(m.startsWith('CW'))return 'CW';
+  if(['SSB','LSB','USB','PH','PHONE','AM','FM'].includes(m))return 'SSB';return m?'DIG':'';}
+function age(t){const s=Math.max(0,Math.round(spotNow-t));return s<60?s+'s':s<3600?Math.floor(s/60)+"'":Math.floor(s/3600)+'h';}
+function updBadge(){const b=$('spotbadge');b.textContent=spotUnseen>99?'99+':spotUnseen;b.style.display=spotUnseen?'':'none';}
+async function pollSpots(){
+  try{const r=await API.get_spots();spotData=r.spots;spotNow=r.now;
+    const top=spotData.length?spotData[0].id:0;
+    if(spotMaxId&&top>spotMaxId&&!$('spotpage').classList.contains('act'))spotUnseen+=spotData.filter(s=>s.id>spotMaxId).length;
+    spotMaxId=top;updBadge();
+    $('spotstate').textContent=r.state==='connected'?`${r.spots.length} spots received.`:'State: '+r.state;
+    if($('spotpage').classList.contains('act'))renderSpots();}catch(e){}}
+function renderSpots(){
+  const fb=$('spband').value,fm=$('spmode').value,q=$('spq').value.trim().toLowerCase(),ma=+$('spage').value;
+  const list=spotData.filter(s=>(!fb||spBand(s)===fb)&&(!fm||modeClass(s.mode)===fm)&&(!ma||spotNow-s.t<=ma)
+     &&(!q||(s.call+' '+s.spotter+' '+s.loc+' '+s.comment).toLowerCase().includes(q))).slice(0,300);
+  $('spotlist').innerHTML=list.map(s=>`<tr class="sp${s.id>spotSeen&&spotSeen?' new':''}" onclick="grab(${s.id})">
+     <td class="small">${age(s.t)}</td><td class="f">${s.khz.toFixed(1)}</td><td class="c">${esc(s.call)}</td>
+     <td>${esc(s.mode||'-')}</td><td>${spBand(s)?spBand(s)+'m':''}</td><td>${esc(s.loc)}</td><td class="small">${esc(s.spotter)}</td>
+     <td class="cm" title="${esc(s.comment)}">${esc(s.comment)}</td>
+     <td><button class="btn sm" onclick="event.stopPropagation();grab(${s.id})">Tune</button></td></tr>`).join('')
+     ||`<tr><td colspan="9" class="small">No spots${fb||fm||q||ma?' for this filter':''}. Spots need a running engine with [dxcluster] enabled = yes.</td></tr>`;
+  setTimeout(()=>{spotSeen=spotMaxId;},5000);}
+async function grab(id){const s=spotData.find(x=>x.id===id);if(!s)return;
+  const r=await API.grab_spot(s.khz,s.mode,$('spsetmode').checked);toast(r.ok?`${s.call}: ${r.msg}`:r.msg);status();}
+
+/* ---------------- receivers ---------------- */
+const RXCOL={'WebSDR':'#E65100','KiwiSDR':'#1565C0','Web-888':'#2E7D32','OpenWebRX':'#00838F','UberSDR':'#C2185B','Other':'#6A1B9A'};
+let RX={own:[],public:[],sources:{}}, allRx=[], rxLoaded=false;
+$('rxtypes').innerHTML=Object.keys(RXCOL).map(t=>`<label><input type="checkbox" class="rxt" value="${t}" checked onchange="renderRx();drawMarkers()"> <span class="dot" style="background:${RXCOL[t]}"></span>${t}</label>`).join(' ');
+$('nrType').innerHTML=Object.keys(RXCOL).map(t=>`<option>${t}</option>`).join('');
+async function loadRx(force){if(rxLoaded&&!force){renderRx();return;}
+  RX=await API.receivers();allRx=[...RX.own,...RX.public];rxLoaded=true;renderSources();renderRx();if(mapObj)drawMarkers();}
+function renderSources(){const S=RX.sources||{};
+  $('srclist').innerHTML=Object.entries(S).map(([k,s])=>`<div class="srcrow"><label><input type="checkbox" class="srcsel" value="${k}" checked> <b>${esc(s.label)}</b></label>
+    <span class="i">${s.fetched?`${s.count} shown (${s.total} in list), downloaded ${esc(s.fetched)}`:'not downloaded yet'}${s.note?' &middot; '+esc(s.note):''}
+    ${s.error?`<span class="e"> &middot; last download failed: ${esc(s.error)}</span>`:''}</span></div>`).join('');
+  $('rxinfo').textContent=`${RX.own.length} own + ${RX.public.length} public receivers`;}
+function rxVisible(r,withPosOnly){const q=$('rxq').value.trim().toLowerCase(),types=[...document.querySelectorAll('.rxt:checked')].map(x=>x.value);
+  return types.includes(r.type)&&(!$('rxown').checked||r.source==='own')&&(!withPosOnly||r.lat!=null)&&(!$('rxhf').checked||r.hf!==false)
+    &&(!q||(r.name+' '+r.loc+' '+r.url).toLowerCase().includes(q));}
+function renderRx(){
+  const rows=allRx.map((r,i)=>[r,i]).filter(([r])=>rxVisible(r,$('rxpos').checked));let h='';
+  for(const t of Object.keys(RXCOL)){
+    const g=rows.filter(([r])=>r.type===t).sort((a,b)=>(a[0].source===b[0].source?0:a[0].source==='own'?-1:1)||(a[0].loc||'~').localeCompare(b[0].loc||'~')||a[0].name.localeCompare(b[0].name));
+    if(!g.length)continue;
+    const shown=g.slice(0,400);
+    h+=`<div class="rxtype"><span class="dot" style="background:${RXCOL[t]}"></span><h3 style="margin:0">${t} (${g.length})</h3></div>
+    <table class="rxtbl"><tr><th>Name</th><th>Location</th><th>Users</th><th></th></tr>`+
+    shown.map(([r,i])=>`<tr><td class="nm" title="${esc(r.url)}">${esc(r.name)}${r.source==='own'?'<span class="tag">own</span>':`<span class="tag src">${esc(r.source)}</span>`}</td>
+      <td class="lc" title="${esc(r.antenna||'')}">${esc(r.loc||'-')}${r.lat==null?'':' &#128205;'}</td>
+      <td class="small">${esc(r.users||'')}</td>
+      <td class="ac"><button class="btn sm" onclick="openRx(${i})">Open</button><button class="btn sec sm" title="open tracking the 2nd VFO" onclick="openRx(${i},true)">2nd</button><button class="btn sec sm" onclick="API.open_external(allRx[${i}].url)">External</button>
+      ${r.lat!=null?`<button class="btn sec sm" onclick="mapTo(${i})">Map</button>`:''}
+      ${r.source==='own'?`<button class="btn sec sm" onclick="delRx(${i})">&#10005;</button>`:`<button class="btn sec sm" title="add to own receivers" onclick="keepRx(${i})">&#9733;</button>`}</td></tr>`).join('')+
+    '</table>'+(g.length>shown.length?`<div class="small">${g.length-shown.length} more - refine the search</div>`:'');}
+  $('rxlist').innerHTML=h||'<div class="small">No receivers match. Download the public lists or add your own.</div>';}
+async function openRx(i,second){if(second&&!['WebSDR','KiwiSDR','Web-888','OpenWebRX','UberSDR'].includes(allRx[i].type)){toast('2nd VFO needs a WebSDR/KiwiSDR/Web-888/OpenWebRX/UberSDR receiver');return;}const r=allRx[i];if(['WebSDR','KiwiSDR','Web-888','OpenWebRX','UberSDR'].includes(r.type)&&!lastStatus.online)toast('engine not running - page opens without rig sync');
+  await API.open_receiver(r,$('rxrig').checked,!!second);}
+async function refreshPublic(){const sel=[...document.querySelectorAll('.srcsel:checked')].map(x=>x.value);if(!sel.length)return toast('select at least one list');
+  const b=$('dlbtn');b.disabled=true;b.textContent='downloading...';const t=setInterval(async()=>{const s=await API.download_state();if(s.running)b.textContent='downloading '+s.source+' ...';},700);
+  const r=await API.refresh_public_receivers(sel);clearInterval(t);b.disabled=false;b.innerHTML='&#8681; Download selected lists';toast(r.msg);loadRx(true);}
+async function addRx(){const r=await API.add_receiver({type:$('nrType').value,name:$('nrName').value,url:$('nrUrl').value,loc:$('nrLoc').value,pos:$('nrPos').value});
+  toast(r.msg);if(r.ok){['nrName','nrUrl','nrLoc','nrPos'].forEach(x=>$(x).value='');loadRx(true);}}
+async function keepRx(i){const r=allRx[i];const res=await API.add_receiver({type:r.type,name:r.name,url:r.url,loc:r.loc,lat:r.lat,lon:r.lon});toast(res.msg);loadRx(true);}
+async function delRx(i){if(!confirm('Remove '+allRx[i].name+' from own receivers?'))return;await API.remove_receiver(allRx[i].url);loadRx(true);}
+
+/* ---------------- map (Leaflet, tiles through the GUI) ---------------- */
+// Tiles never come straight from the tile servers (CARTO needs an API key,
+// OpenStreetMap blocks apps without identification): the GUI downloads and
+// caches them. First via the local tile address; if the page cannot load
+// that address, through the GUI API (map_tile) as data: URL.
+let mapObj=null, mapReady=null, layers={}, markerOf={};
+let tileBase='', tileViaApi=false, tileHttpOk=0, tileApiOk=0;
+function makeTileLayer(src,attribution){
+  const Layer=L.TileLayer.extend({
+    createTile(c,done){
+      const img=document.createElement('img');img.alt='';img.setAttribute('role','presentation');
+      let viaApi=false;
+      const api=()=>{if(viaApi)return;viaApi=true;
+        API.map_tile(src,c.z,c.x,c.y).then(d=>{
+          if(!d){done(new Error('tile not available'),img);return;}
+          if(tileBase&&!tileViaApi&&++tileApiOk>=3&&tileHttpOk===0){tileViaApi=true;API.map_note('local tile address blocked by the page - tiles now through the GUI API');}
+          img.onload=()=>done(null,img);img.onerror=()=>done(new Error('bad tile'),img);img.src=d;})
+        .catch(e=>done(e,img));};
+      if(tileBase&&!tileViaApi){
+        img.onload=()=>{tileHttpOk++;done(null,img);};
+        img.onerror=api;
+        img.src=`${tileBase}/tiles/${src}/${c.z}/${c.x}/${c.y}.png`;
+      } else api();
+      return img;}});
+  return new Layer('',{maxZoom:18,attribution});}
+/* Win7 edition: Leaflet is loaded on demand (not parser-blocking in <head>),
+   so a slow or blocked unpkg.com never delays the GUI start-up. */
+let leafletLoading=null;
+function loadLeaflet(){
+  if(typeof L!=='undefined')return Promise.resolve(true);
+  if(leafletLoading)return leafletLoading;
+  leafletLoading=new Promise(res=>{
+    const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+    const js=document.createElement('script');js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    const t=setTimeout(()=>res(false),20000);
+    js.onload=()=>{clearTimeout(t);res(true);};js.onerror=()=>{clearTimeout(t);leafletLoading=null;res(false);};
+    document.head.appendChild(js);});
+  return leafletLoading;}
+async function initMap(){
+  if(mapReady){mapReady.then(ok=>{if(ok)setTimeout(()=>mapObj.invalidateSize(),50);});return mapReady;}
+  await loadLeaflet();
+  if(mapReady){mapReady.then(ok=>{if(ok)setTimeout(()=>mapObj.invalidateSize(),50);});return mapReady;}
+  if(typeof L==='undefined'){
+    $('rxmap').innerHTML='<div style="padding:30px" class="small">Map library could not be loaded (no internet?). The map needs internet access for Leaflet and the map tiles.</div>';
+    return Promise.resolve(false);}
+  mapReady=(async()=>{
+    if(!rxLoaded)await loadRx();
+    tileBase=await API.tile_base();
+    mapObj=L.map('rxmap',{worldCopyJump:true,minZoom:2,preferCanvas:true}).setView([50.5,6],4);
+    const esri=makeTileLayer('esri','Tiles &copy; Esri').addTo(mapObj);
+    const sat=makeTileLayer('sat','Tiles &copy; Esri');
+    const osm=makeTileLayer('osm','&copy; OpenStreetMap contributors');
+    for(const t of Object.keys(RXCOL))layers[t]=L.layerGroup().addTo(mapObj);
+    L.control.layers({'Map (Esri)':esri,'Satellite (Esri)':sat,'OpenStreetMap':osm},
+      Object.fromEntries(Object.keys(RXCOL).map(t=>[`<span class="dot" style="background:${RXCOL[t]}"></span>${t}`,layers[t]])),{collapsed:false}).addTo(mapObj);
+    L.control.scale().addTo(mapObj);
+    drawMarkers();setTimeout(()=>mapObj.invalidateSize(),80);
+    return true;})().catch(e=>{mapReady=null;toast('map: '+e);return false;});
+  return mapReady;}
+function drawMarkers(){if(!mapObj)return;Object.values(layers).forEach(l=>l.clearLayers());markerOf={};let n=0,np=0;
+  allRx.forEach((r,i)=>{if(!rxVisible(r,false))return;if(r.lat==null||r.lon==null){np++;return;}n++;
+    const m=L.circleMarker([r.lat,r.lon],{radius:r.source==='own'?8:6,color:'#fff',weight:r.source==='own'?2:1,fillColor:RXCOL[r.type]||'#555',fillOpacity:.9});
+    m.bindTooltip(`${esc(r.name)}<br><span style="color:#666">${esc(r.type)} &middot; ${esc(r.loc||'')}</span>`);
+    m.bindPopup(()=>`<b>${esc(r.name)}</b><br><span class="dot" style="background:${RXCOL[r.type]}"></span>${esc(r.type)}${r.source==='own'?' &middot; own':' &middot; '+esc(r.source)}<br>
+      ${esc(r.loc||'')}${r.users?'<br>users '+esc(r.users):''}${r.antenna?'<br><span style="color:#666">'+esc(r.antenna)+'</span>':''}<br>
+      <span style="color:#888;font-size:11px">${esc(r.url)}</span><br>
+      <button class="btn" onclick="openRx(${i})">Open</button><button class="btn sec" onclick="API.open_external(allRx[${i}].url)">External</button>
+      ${r.source==='own'?'':`<button class="btn sec" onclick="keepRx(${i})">&#9733; own</button>`}`);
+    (layers[r.type]||layers['Other']).addLayer(m);markerOf[i]=m;});
+  $('mapinfo').textContent=`${n} receivers on the map`+(np?`, ${np} without position`:'')+($('rxhf').checked?' (HF only, filters of the Receivers page)':' (filters of the Receivers page)');}
+function mapTo(i){showPage('mappage');initMap().then(ok=>{if(!ok)return;setTimeout(()=>{const m=markerOf[i];if(m){mapObj.setView(m.getLatLng(),9);m.openPopup();}},150);});}
+$('rxhf').addEventListener('change',drawMarkers);$('rxown').addEventListener('change',drawMarkers);$('rxq').addEventListener('input',()=>{clearTimeout(window._dm);window._dm=setTimeout(drawMarkers,400);});
+
+/* ---------------- settings ---------------- */
+const B=['hrd','hrdip','kenwood','yaesu','icom','icomtcp','omnirig','rigctld'];
+const SERIAL=['hrd','kenwood','yaesu','icom'];
+const F=[
+ {t:'Rig connection',s:'rig',f:[
+  ['backend','Backend','sel',B,'icomtcp = Icom LAN control (UDP/CI-V); hrdip = Ham Radio Deluxe IP server'],
+  ['hrdip_addr','HRD IP server','txt',null,'HOST:PORT, default 127.0.0.1:7809',['hrdip']],
+  ['hrdip_mode_dropdown','HRD mode dropdown','txt',null,'auto, or e.g. Main Mode (FTDX-9000)',['hrdip']],
+  ['hrdip_radio','HRD radio','txt',null,'empty = current radio',['hrdip']],
+  ['hrdip_mode_write','Change mode via HRD','yn',null,'',['hrdip']],
+  ['hrdip_vfo_b','VFO B (E1) via HRD','yn',null,'',['hrdip']],
+  ['hrdip_split_button','HRD Split button','txt',null,'auto, a button name, or empty = do not read the TX VFO (split on = TX on VFO B)',['hrdip']],
+  ['hrdip_modes','Fixed mode names','txt',null,'e.g. data-u=PKT-U, data-l=PKT-L, rtty=FSK',['hrdip']],
+  ['icomtcp_host','Icom LAN address','txt',null,'radio IP or host name, e.g. 192.0.2.10',['icomtcp']],
+  ['icomtcp_port','Icom control port','num',null,'default 50001; the radio service uses UDP',['icomtcp']],
+  ['icomtcp_user','Icom LAN user','txt',null,'maximum 16 UTF-8 bytes',['icomtcp']],
+  ['icomtcp_password','Icom LAN password','pwd',null,'stored in rrxp_communicator.ini; redacted by --show-config',['icomtcp']],
+  ['icomtcp_timeout','Login/read timeout (s)','num',null,'default 3.0',['icomtcp']],
+  ['icomtcp_heartbeat','Keep-alive interval (s)','num',null,'default 0.5',['icomtcp']],
+  ['icomtcp_local_ip','Local interface','txt',null,'optional local IP; empty = automatic',['icomtcp']],
+  ['port','COM port','com',null,'',SERIAL],
+  ['baudrate','Baud rate','sel',['4800','9600','19200','38400','57600','115200'],'',SERIAL],
+  ['stopbits','Stop bits','sel',['1','2'],'',SERIAL],
+  ['dtr','DTR','yn',null,'Icom: no',SERIAL],['rts','RTS','yn',null,'Icom: no',SERIAL],
+  ['civ_address','CI-V address','txt',null,'IC-7300 0x94, IC-7610 0x98, IC-705 0xA4',['icom','icomtcp']],
+  ['civ_controller','CI-V controller','txt',null,'normally 0xE0',['icom','icomtcp']],
+  ['civ_cmd25','CI-V command 0x25 for VFO B','yn',null,'yes for recent Icom radios',['icom','icomtcp']],
+  ['omnirig_rig','OmniRig rig','sel',['1','2'],'',['omnirig']],
+  ['omnirig_tx_vfo','TX VFO from OmniRig','sel',['auto','split','vfo','off'],'auto = Split (on = TX on VFO B), else Vfo (AB/BA); off = active VFO',['omnirig']],
+  ['rigctld_addr','rigctld address','txt',null,'use 4533, not 4532',['rigctld']],
+  ['rigctld_start','Start rigctld command','txt',null,'empty = start rigctld yourself',['rigctld']],
+  ['active_vfo','Active VFO','sel',['A','B']],
+  ['accept_client_mode','SDR pages may change mode','yn'],
+  ['write_hold','Write hold (s)','num',null,'increase when the frequency jumps back'],
+ ]},
+ {t:'TMate2',s:'tmate2',f:[
+  ['enabled','TMate2 enabled','yn'],['step_hz','Start step (Hz)','sel',['1','10','50','100','500','1000','5000']],
+  ['main_reverse','Reverse main dial','yn',null,'yes when clockwise tunes down'],
+  ['e1_reverse','Reverse E1','yn'],['e2_reverse','Reverse E2 (CW pitch)','yn'],
+  ['backlight','Backlight R,G,B','txt'],['contrast','Contrast (0-15)','num']]},
+ {t:'SDR / CW',s:'sdr',f:[['cw_pitch','CW pitch (Hz)','num'],['cw_offset','Apply CW offset to SDR','yn']]},
+ {t:'DX cluster',s:'dxcluster',f:[
+  ['enabled','DX cluster enabled','yn'],['host','Cluster host','txt'],['port','Cluster port','num'],
+  ['callsign','Your callsign','txt'],['command','Login commands','txt',null,'separate with |'],
+  ['all_bands','Send all bands to the RRXP receiver','yn',null,'the GUI DX spots page always shows all bands'],
+  ['rrxp_bands','Bands sent to the RRXP receiver','txt',null,'e.g. 160,80,40 (used when the line above is no)']]},
+ {t:'Servers',s:'rigctld',f:[['enabled','rigctld server (WSJT-X, fldigi)','yn'],['port','rigctld port','num'],['allow_ptt','Allow PTT','yn',null,'off = safe']]},
+ {t:'CAT WebSocket / RRXP receiver',s:'wsrigctl',f:[['enabled','CAT WebSocket /proxy + /spots','yn'],
+  ['host','Bind address','txt',null,'127.0.0.1 = this PC only; 0.0.0.0 = trusted LAN / reverse proxy'],['port','Port','num'],
+  ['max_clients','Maximum CAT users','num',null,'1.2.3 default: 32; enforced range 25-256'],
+  ['allowed_origins','Allowed origins','txt'],['log_traffic','Log WebSocket traffic','yn']]},
+ {t:'N1MM+ RadioInfo (UDP)',s:'n1mm',f:[
+  ['enabled','N1MM+ enabled','yn',null,'In N1MM+: Config > Configure Ports > Broadcast Data > Radio; destination 127.0.0.1:12060'],
+  ['host','Bind address','txt',null,'127.0.0.1 = this PC only; 0.0.0.0 = LAN'],
+  ['port','UDP port','num',null,'N1MM+ recommended default: 12060'],
+  ['radio_nr','Radio','sel',['0','1','2'],'0 = follow N1MM receive focus; otherwise radio 1 or 2'],
+  ['control_frequency','Tune RRXP/rig from N1MM frequency','yn'],
+  ['control_mode','Set RRXP/rig mode from N1MM','yn'],
+  ['track_split','Track split and TX frequency','yn'],
+  ['track_tx','Track N1MM-initiated TX','yn',null,'N1MM does not report PTT/CW initiated outside N1MM'],
+  ['allowed_senders','Allowed sender IPs','txt',null,'space separated; empty = any sender'],
+  ['log_packets','Log every RadioInfo packet','yn']]},
+ {t:'WinKeyer (RRXPV2 page in the built-in browser)',s:'winkeyer',f:[
+  ['port','WinKeyer COM port','com','off','RRXP communicator opens this port itself; the RRXPV2 page then connects without asking for a COM port. (off) = the browser asks as before. Restart the engine and reopen the page after a change.'],
+  ['allowed_origins','Pages allowed to use the WinKeyer','txt',null,'space separated; https://*.rrxp.be = every rrxp.be site (default); the CAT allowed origins are always allowed']]},
+ {t:'Dashboard (GUI)',s:'gui',f:[
+  ['tx_vfo','TX VFO','sel',['auto','A','B'],'auto = as reported by the rig (Kenwood/Yaesu CAT, HRD Split button, OmniRig Split/Vfo), otherwise the active VFO'],
+  ['tx_vfo_color','TX VFO colour','color',null,'marks the TX VFO on the dashboard']]},
+ {t:'Public receiver lists (GUI)',s:'gui',f:[
+  ['receiver_list_url','KiwiSDR / Web-888 list','txt',null,'empty = http://rx.linkfanel.net/kiwisdr_com.js'],
+  ['rxtx_list_url','rx-tx.info list','txt',null,'empty = https://rx-tx.info/map-sdr-points'],
+  ['ubersdr_list_url','UberSDR directory','txt',null,'empty = https://instances.ubersdr.org/ (or the JSON address)']]},
+];
+let comList=[];
+function field(sec,d){const [k,label,type,opts,hint]=d;const id=`f_${sec}_${k}`;const v=(values[sec]||{})[k]??'';const sh=(d[5]||[]).join(',');let inp;
+  if(type==='sel'){const o=(opts.includes(v)||v===''?opts:[v,...opts]);inp=`<select id="${id}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;}
+  else if(type==='yn'){const y=/^(yes|true|1|on)$/i.test(v);inp=`<select id="${id}"><option ${y?'selected':''}>yes</option><option ${!y?'selected':''}>no</option></select>`;}
+  else if(type==='com'){const o=comList.map(c=>`<option value="${esc(c.port)}" ${c.port==v?'selected':''}>${esc(c.port)} - ${esc(c.desc)}</option>`);
+    if(opts==='off')o.unshift(`<option value="" ${v===''?'selected':''}>(off)</option>`);
+    if(v&&!comList.some(c=>c.port==v))o.unshift(`<option selected>${esc(v)}</option>`);inp=`<select id="${id}">${o.join('')}</select>`;}
+  else inp=type==='color'?`<input type="color" id="${id}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(v)?v:'#c62828')}" style="width:70px;height:30px;padding:2px">`:`<input type="${type==='num'?'number':type==='pwd'?'password':'text'}" step="any" id="${id}" value="${esc(v)}" ${type==='pwd'?'autocomplete="new-password"':''}>`;
+  return `<label for="${id}" data-show="${sh}">${label}</label><div data-show="${sh}">${inp}</div>`+(hint?`<div class="hint" data-show="${sh}">${hint}</div>`:'');}
+async function loadForms(){
+  values=await API.ini_values();comList=await API.list_com_ports();const info=await API.info();$('inipath').textContent=info.ini;
+  $('forms').innerHTML=F.map(g=>`<div class="card"><h3>${g.t}</h3><div class="grid">${g.f.map(d=>field(g.s,d)).join('')}</div></div>`).join('');
+  $('f_rig_backend').onchange=showBackend;showBackend();renderModeMap();loadLogins();loadBrowsers();$('raw').value=await API.ini_raw();}
+function showBackend(){const b=$('f_rig_backend').value;document.querySelectorAll('[data-show]').forEach(e=>{
+  const s=e.dataset.show;e.style.display=!s||s.split(',').includes(b)?'':'none';});}
+async function saveForms(restart){const out={};for(const g of F){for(const d of g.f){const el=$(`f_${g.s}_${d[0]}`);
+  if(!el||el.parentElement.style.display==='none')continue;const old=(values[g.s]||{})[d[0]];
+  if(el.value!==(old??'')){(out[g.s]=out[g.s]||{})[d[0]]=el.value;}}}
+  collectModeMap(out);if(!Object.keys(out).length){toast('no changes');if(restart)await eng('restart');return;}
+  const r=await API.save_values(out);toast(r.msg);await loadForms();if(restart)await eng('restart');}
+function toggleRaw(){const c=$('rawcard');c.style.display=c.style.display==='none'?'':'none';}
+async function saveRaw(){const r=await API.save_raw($('raw').value);toast(r.msg);loadForms();}
+
+/* ---------------- mode mapping matrix (1.1.20) ---------------- */
+const MM=['lsb','usb','cw','cw-r','am','fm','rtty','rtty-r','data-u','data-l'];
+function mmSel(id,cur){return `<select id="${id}" style="width:auto">${MM.map(m=>`<option value="${m}" ${m===cur?'selected':''}>${m.toUpperCase()}</option>`).join('')}</select>`;}
+function mmMark(e,m){e.style.background=e.value===m?'':'#FFF0D6';}
+function renderModeMap(){const v=values.modemap||{};
+  $('modemap').innerHTML='<tr><th>Rig reports</th><th>RRXP uses</th><th style="width:24px"></th><th>RRXP sets</th><th>Sent to rig</th></tr>'+
+    MM.map(m=>`<tr><td><b>${m.toUpperCase()}</b></td><td>${mmSel('mmr_'+m,(v['read_'+m]||m).toLowerCase())}</td><td></td>
+      <td><b>${m.toUpperCase()}</b></td><td>${mmSel('mmw_'+m,(v['write_'+m]||m).toLowerCase())}</td></tr>`).join('');
+  MM.forEach(m=>['mmr_','mmw_'].forEach(p=>{const e=$(p+m);e.onchange=()=>mmMark(e,m);mmMark(e,m);}));}
+function mmPreset(p){MM.forEach(m=>{let t=m;if(p==='cwswap'&&m==='cw')t='cw-r';if(p==='cwswap'&&m==='cw-r')t='cw';
+  for(const q of ['mmr_','mmw_']){$(q+m).value=t;mmMark($(q+m),m);}});toast('mode mapping changed - Save settings to keep it');}
+function collectModeMap(out){if(!$('mmr_cw'))return;const old=values.modemap||{};
+  for(const m of MM)for(const [p,k] of [['mmr_','read_'],['mmw_','write_']]){
+    const want=$(p+m).value,key=k+m,cur=(old[key]||'').toLowerCase();
+    if(want===m){if(cur)(out.modemap=out.modemap||{})[key]='\u0000DEL';}
+    else if(want!==cur)(out.modemap=out.modemap||{})[key]=want;}}
+/* ---------------- browser ---------------- */
+async function loadBm(){bms=await API.bookmarks();renderBm();}
+function renderBm(){$('bml').innerHTML=bms.map((b,i)=>`<div class="bm"><span class="n">${esc(b.name)}</span><span class="u">${esc(b.url)}</span>
+  <label class="small"><input type="checkbox" ${b.inject?'checked':''} onchange="bms[${i}].inject=this.checked;API.save_bookmarks(bms)"> sync</label>
+  <button class="btn" onclick="openBm(${i})">Open</button><button class="btn sec" title="open tracking the 2nd VFO" onclick="openBm(${i},true)">2nd VFO</button><button class="btn sec" onclick="API.open_external(bms[${i}].url)">External</button>
+  <button class="btn sec" onclick="bms.splice(${i},1);API.save_bookmarks(bms);renderBm()">&#10005;</button></div>`).join('');
+  $('open2').innerHTML='Open SDR on the 2nd VFO: '+(bms.filter(b=>b.inject).length?bms.map((b,i)=>b.inject?`<button class="btn sec sm" onclick="openBm(${i},true)">${esc(b.name)}</button>`:'').join(''):'(no sync bookmarks)');$('quick').innerHTML=bms.map((b,i)=>`<button class="btn sec" onclick="openBm(${i})">${esc(b.name)}</button>`).join('')+
+   `<button class="btn sec" onclick="ext('/install')">Browser-script install page</button>`;}
+function needEngine(){if(!lastStatus.online){toast('start the engine first');return false;}return true;}
+function openBm(i,second){const b=bms[i];if((b.inject||second)&&!needEngine())return;API.open_browser(b.url,b.name,b.inject||!!second,!!second);}
+function addBm(){const n=$('bmName').value.trim(),u=$('bmUrl').value.trim();if(!n||!u)return toast('name and address needed');
+  bms.push({name:n,url:u,inject:$('bmInj').checked});API.save_bookmarks(bms);renderBm();$('bmName').value=$('bmUrl').value='';}
+function openAny(){const u=$('anyUrl').value.trim();if(!u)return;if($('anyInj').checked&&!needEngine())return;API.open_browser(u,'',$('anyInj').checked);}
+function openExt(){const u=$('anyUrl').value.trim();if(u)API.open_external(u);}
+function ext(path){API.open_external(`http://127.0.0.1:${(lastStatus.ports||{}).http||8765}${path}`);}
+
+/* ---------------- audio output (main + 2nd VFO windows, 1.1.20) ---------------- */
+function aoutSel(btn){return btn.parentElement.querySelector('.aout');}
+async function loadAudio(){
+  const r=await API.audio_outputs();
+  document.querySelectorAll('.aout').forEach(s=>{
+    const two=s.dataset.which==='second',sel=(two?r.selected2:r.selected)||'';
+    const opts=['',...r.devices];if(sel&&!r.devices.includes(sel))opts.push(sel);
+    s.innerHTML=opts.map(d=>`<option value="${esc(d)}" ${d===sel?'selected':''}>${d?esc(d):(two?'Same as main windows':'System default')}${d&&!r.devices.includes(d)?' (not connected)':''}</option>`).join('');});
+  const warn=(r.selected||r.selected2)&&!r.active;
+  document.querySelectorAll('.aoutinfo').forEach(i=>{i.style.color=warn?'var(--warn)':'';
+    i.textContent=warn?'Restart the GUI once to activate sound-card selection.':
+      (r.devices.length?'SDR audio of the built-in browser windows goes to these devices (live switch). 2nd VFO windows (title "RRXP [2nd VFO]") can use their own device. Pages opened with "External" use that browser / the Windows setting.':
+       'No playback devices found in Windows - only "System default" is available.');});
+}
+async function setAudio(btn){const s=aoutSel(btn);const r=await API.set_audio_output(s.value,s.dataset.which||'main');toast(r.msg);loadAudio();}
+async function testAudio(btn){const s=aoutSel(btn);let v=s.value;
+  if(s.dataset.which==='second'&&!v){const m=btn.closest('.card').querySelector('.aout[data-which=main]');v=m?m.value:'';}
+  const r=await API.test_tone(v);toast(r.msg);}
+/* ---------------- website logins ---------------- */
+let logins=[];
+async function loadLogins(){logins=await API.logins();renderLogins();}
+function renderLogins(){
+  $('logins').innerHTML='<tr><th style="width:45%">Site address</th><th>Username</th><th>Password</th><th></th></tr>'+
+   (logins.length?'':'<tr><td colspan="4" class="small">No logins saved.</td></tr>')+
+   logins.map((l,i)=>`<tr>
+    <td><input type="text" value="${esc(l.url)}" placeholder="http://bev.rrxp.be:2305" oninput="logins[${i}].url=this.value"></td>
+    <td><input type="text" value="${esc(l.user)}" autocomplete="off" oninput="logins[${i}].user=this.value"></td>
+    <td><input type="password" value="" autocomplete="new-password" placeholder="${l.has_password?'(saved - unchanged)':'password'}" oninput="logins[${i}].password=this.value"></td>
+    <td><button class="btn sec" onclick="logins.splice(${i},1);renderLogins()">&#10005;</button></td></tr>`).join('');}
+function addLogin(){logins.push({key:'',url:'http://bev.rrxp.be:2305',user:'',password:'',has_password:false});renderLogins();}
+async function saveLogins(){const r=await API.save_logins(logins);toast(r.msg);if(r.ok)loadLogins();}
+
+/* ---------------- external browser ---------------- */
+async function loadBrowsers(){const r=await API.browsers();const sel=r.selected||'';
+  const opts=[{name:'Windows default browser',path:''},...r.browsers];
+  if(sel&&!r.browsers.some(b=>b.path.toLowerCase()===sel.toLowerCase()))opts.push({name:sel+' (custom)',path:sel});
+  $('extbr').innerHTML=opts.map(b=>`<option value="${esc(b.path)}" ${b.path.toLowerCase()===sel.toLowerCase()?'selected':''}>${esc(b.name)}${b.path?' - '+esc(b.path):''}</option>`).join('');
+  $('extbrPath').value='';}
+async function setBrowser(){const p=$('extbrPath').value.trim()||$('extbr').value;
+  const r=await API.set_external_browser(p);toast(r.msg);if(r.ok)loadBrowsers();}
+async function testBrowser(){const p=$('extbrPath').value.trim()||$('extbr').value;
+  const r=await API.set_external_browser(p);if(!r.ok){toast(r.msg);return;}
+  API.open_external(`http://127.0.0.1:${(lastStatus.ports||{}).http||8765}/install`);toast('test page opened - '+r.msg);loadBrowsers();}
+
+/* ---------------- tools ---------------- */
+async function ports(){const r=await API.check_ports();$('toolout').textContent=r.map(p=>`${p.name.padEnd(16)} ${String(p.port).padEnd(18)} ${p.listening?'LISTENING':'free / no answer'}`).join('\n');}
+async function spots(){$('toolout').textContent='testing...';$('toolout').textContent=await API.test_spots();}
+async function showcfg(){$('toolout').textContent='reading...';$('toolout').textContent=await API.show_config();}
+async function comports(){const r=await API.list_com_ports();$('toolout').textContent=r.map(c=>`${c.port.padEnd(8)} ${c.desc}`).join('\n')||'no COM ports';}
+async function op(w){const r=await API.open_path(w);if(!r.ok)toast(r.msg);}
+
+/* ---------------- start-up (robust bridge detection, Win7 edition) ----------------
+   The UI starts when pywebview's API is available: on the 'pywebviewready' event,
+   or by polling window.pywebview.api (the event can be missed on slow PCs).
+   After 12 s without a bridge a red diagnostics banner is shown. */
+let uiStarted=false;
+function bridgeReady(){return !!(window.pywebview&&window.pywebview.api&&typeof window.pywebview.api.info==='function');}
+let bridgeKind='';
+function tryStartUi(){if(uiStarted||!bridgeReady())return;uiStarted=true;bridgeKind='pywebview';
+  startUi(window.pywebview.api).catch(e=>diag('startUi failed: '+(e&&e.message||e)));}
+/* Fallback bridge: the GUI's local HTTP server (POST /api/<method>, token-protected).
+   Used when pywebview's JS bridge is not injected (WebView2 109 on Windows 7). */
+function httpApi(cfg){
+  const base='http://127.0.0.1:'+cfg.port+'/api/';
+  return new Proxy({},{get:(t,name)=>{
+    if(typeof name!=='string'||name==='then')return undefined;
+    return (...args)=>fetch(base+name,{method:'POST',headers:{'Content-Type':'application/json','X-RRXP-Token':cfg.token},
+      body:JSON.stringify(args)}).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);return j.result;});}});}
+function startHttpFallback(){
+  if(uiStarted||!window.RRXP_HTTP_API)return;
+  uiStarted=true;bridgeKind='http';
+  startUi(httpApi(window.RRXP_HTTP_API)).catch(e=>{uiStarted=false;diag('HTTP API fallback failed: '+(e&&e.message||e));});}
+setTimeout(()=>{if(!uiStarted)startHttpFallback();},3000);
+window.addEventListener('pywebviewready',tryStartUi);
+const bridgePoll=setInterval(()=>{if(uiStarted){clearInterval(bridgePoll);return;}tryStartUi();},250);
+const jsErrors=[];
+window.addEventListener('error',e=>{jsErrors.push((e.message||'error')+' @'+(e.lineno||'?'));});
+function diag(extra){
+  let b=$('diagbar');
+  if(!b){b=document.createElement('div');b.id='diagbar';
+    b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#b71c1c;color:#fff;font:12px Consolas,monospace;padding:8px 12px;white-space:pre-wrap;max-height:45%;overflow:auto';
+    document.body.appendChild(b);}
+  const wv=!!(window.chrome&&window.chrome.webview);
+  b.textContent='GUI bridge to Python NOT ready - buttons will not work.\n'+
+    'window.pywebview: '+(typeof window.pywebview)+' | api: '+(window.pywebview?typeof window.pywebview.api:'-')+
+    ' | api.info: '+(window.pywebview&&window.pywebview.api?typeof window.pywebview.api.info:'-')+
+    ' | chrome.webview: '+wv+'\n'+
+    'browser: '+navigator.userAgent+'\n'+
+    (jsErrors.length?'JS errors: '+jsErrors.slice(0,5).join(' | ')+'\n':'')+
+    (extra?extra+'\n':'')+
+    'Details: rrxp_gui_debug.log in the program folder. Please send a photo of this bar and that file.';}
+setTimeout(()=>{if(!uiStarted)diag();},12000);
+
+async function startUi(api){API=api;
+  const i=await API.info();$('ver').textContent='version '+i.version+' ('+i.date+')'+(bridgeKind==='http'?' - HTTP bridge':'');
+  $('about').textContent=`Program folder: ${i.folder}`+(i.ini_exists?'':' - rrxp_communicator.ini NOT found');
+  await loadBm();loadAudio();status();pollSpots();
+  setInterval(status,700);setInterval(pollLog,400);setInterval(pollSpots,2000);
+  const b=$('diagbar');if(b)b.remove();}
+tryStartUi();
+</script>
+</body></html>
+

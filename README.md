@@ -1,2 +1,39 @@
-# RRXPcommunicator
-CAT using multiple options to sync with SDR receivers world wide
+# RRXP Communicator (in RRXPV2) – v1.4.2
+
+Kopie van de Communicator-bronbestanden uit `D:\RRXPcommunicator` (de hoofdmap met build-scripts,
+GUI, tests en documentatie). Wijzig de Communicator daar en zet deze map daarna gelijk.
+
+Rig <-> RRXPV2 koppeling (rigctl via WebSocket `ws://127.0.0.1:4531`, rigctld TCP 4532, HTTP).
+
+## Nieuw in 1.4.2
+- `/wsjtx-log` stuurt ook de **QTH** van het tegenstation mee (ADIF en N1MM-XML); naam en locator gingen al mee.
+
+## Nieuw in 1.4.1
+- `/wsjtx-log` kan ook **N1MM-XML** (`<contactinfo>`) sturen: formaat `wsjtx` (standaard), `n1mm` of `both`, te kiezen
+  in het profiel van de webapp. HRD Logbook poort 2333 ("UDP5/ADIF-XML") aanvaardt enkel N1MM-XML.
+
+## Nieuw in 1.4.0
+- **QSO loggen zoals WSJT-X**: `POST http://127.0.0.1:4531/wsjtx-log` (enkel origins uit `[wsrigctl] allowed_origins`).
+  Het WinKeyer-paneel van de webapp (knop/toets **F12 Log**) stuurt het QSO; de Communicator zendt het als WSJT-X
+  UDP-berichten type 5 (QSO Logged) en type 12 (Logged ADIF) naar het logboek. Host en poort (standaard
+  127.0.0.1:2237) staan in het profiel van de webapp onder "Op deze pc". Module `rrxp_wsjtx_log.py`.
+
+## Sinds 1.3.0
+- **VFO B**: `f VFOB`, `F VFOB <hz>` (ook `Sub`); VFO A <-> kanaal 1, VFO B <-> kanaal 2 in de webapp.
+- **Paswoord onthouden**: `GET/PUT/DELETE http://127.0.0.1:4531/credentials`, per origin, enkel voor origins in
+  `[wsrigctl] allowed_origins`. Windows: versleuteld met DPAPI (`rrxp_credentials.py`), elders base64 + chmod 600.
+
+## Bestanden
+`rrxp_communicator.py` (engine), `rrxp_version.py`, `rrxp_credentials.py`, `rrxp_wsjtx_log.py`, `dxcluster_client.py`,
+`tmate2_display.py`, `tmate2_display_driver.py`, `requirements.txt`, `rrxp_communicator.example.ini`,
+`CHANGELOG.txt`, `RELEASE_NOTES_1.4.0.md`. Installatie: `py -m pip install -r requirements.txt`.
+
+## Configuratie
+Voeg de URL van je RRXPV2-site (exact, zonder slash) toe aan het INI-bestand:
+
+    [wsrigctl]
+    allowed_origins = https://jouw-domein.example
+
+## Webapp
+`frontend/public/cat_worker.js` is de legacy `cat_worker.js` (AGPL, ON1BEJ), uitgebreid met VFO B.
+Vink in de webapp "RRXP Communicator volgen" aan; "ook naar rig sturen" schrijft frequentie/mode terug.

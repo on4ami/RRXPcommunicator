@@ -25,6 +25,18 @@ PAGES
   Tools      Port check, /spots test, effective settings, COM ports, docs,
              folders (program, INI, map tile cache)
 
+WINKEYER ON THE RRXPV2 PAGE (new in 1.4.3)
+The built-in browser forgets the Web Serial (COM port) permission at every
+start, so the RRXPV2 page (e.g. https://k9ay.rrxp.be) asked for the WinKeyer
+port each time. Settings > WinKeyer > WinKeyer COM port: pick the port and
+click Save + restart engine, then reopen the page. RRXP communicator now opens
+the WinKeyer itself (ws://127.0.0.1:4531/winkeyer) and the page's Connect
+button uses it without a port picker. "Pages allowed to use the WinKeyer"
+(default https://*.rrxp.be = every rrxp.be site) must list the page; the CAT allowed origins
+are always allowed. (off) = the old behaviour. Only one page at a time can
+use the WinKeyer; close other programs that hold the port. Only in the
+built-in browser, not in an external Chrome/Edge.
+
 CAT WEB FRONTEND FOR AT LEAST 25 USERS (new in 1.2.3)
   Settings > CAT WebSocket / RRXP receiver exposes Bind address and Maximum CAT
   users. The service guarantees at least 25 slots and defaults to 32. The TCP
