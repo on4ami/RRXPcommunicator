@@ -34,6 +34,7 @@ input[type=text],input[type=number],select{width:100%}
 textarea{width:100%;font-family:Consolas,monospace;font-size:12.5px}
 .toast{position:fixed;right:18px;bottom:18px;background:#102A43;color:#fff;padding:10px 16px;border-radius:6px;opacity:0;transition:opacity .3s;max-width:520px;z-index:5000}
 .toast.show{opacity:.95}
+.update-notice{border-left:4px solid var(--warn);background:#FFF8E8}
 .modes .btn{min-width:62px}.small{font-size:12px;color:var(--mut)}
 .bm{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #EEF1F5}.bm .n{width:170px;font-weight:600}.bm .u{flex:1;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis}
 pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:auto;font-size:12px}
@@ -83,6 +84,17 @@ pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:
 <main>
 <section id="dash" class="act">
   <h2>Dashboard</h2>
+  <div class="card update-notice" id="updateNotice" role="status" style="display:none">
+    <div><b>New version available:</b> <span id="updateVersion"></span></div>
+    <div class="small" id="updateMessage" style="margin:6px 0"></div>
+    <div class="inl">
+      <button class="btn sm" id="downloadUpdate" onclick="downloadUpdate()">Download and verify</button>
+      <button class="btn green sm" id="applyUpdate" onclick="applyUpdate()" style="display:none">Install and restart</button>
+      <button class="btn sec sm" id="chooseConsolePath" onclick="chooseConsoleUpdatePath()">Select console folder</button>
+      <button class="btn sec sm" onclick="API.open_external('https://github.com/on4ami/RRXPcommunicator/releases/latest')">View release</button>
+    </div>
+    <div class="small" style="margin-top:5px">Your settings are kept. If the console version is installed in another folder, select it once.</div>
+  </div>
   <div class="card">
     <button class="btn green" id="bStart" onclick="eng('start')">&#9654; Start</button>
     <button class="btn red" id="bStop" onclick="eng('stop')">&#9632; Stop</button>
@@ -367,6 +379,16 @@ function fmtFreq(k){if(k==null)return '--.---.---';const hz=Math.round(k*1000).t
   return hz.slice(0,-6).replace(/^0+(?=\d)/,'')+'.'+hz.slice(-6,-3)+'.'+hz.slice(-3);}
 async function status(){
   const s=await API.status();lastStatus=s;
+  const state=s.update_state||'checking';
+  $('updateNotice').style.display=s.update_available?'':'none';
+  $('updateVersion').textContent=s.latest_version||'';
+  $('updateMessage').textContent=state==='downloading'
+    ?`${s.update_message} ${s.update_progress||0}%`
+    :s.update_message||'';
+  $('downloadUpdate').style.display=s.update_installable&&state!=='downloading'&&state!=='ready'&&state!=='installing'?'':'none';
+  $('downloadUpdate').disabled=state==='downloading';
+  $('applyUpdate').style.display=state==='ready'?'':'none';
+  $('chooseConsolePath').style.display=s.update_installable&&state!=='installing'?'':'none';
   const st=s.running?(s.online?['running','ok']:['starting...','warn']):['stopped','bad'];
   for(const id of ['state','navstate']){$(id).textContent=st[0];$(id).className='pill '+st[1];}
   $('bStart').disabled=s.running;$('bStop').disabled=!s.running;
@@ -377,6 +399,17 @@ async function status(){
   let u=s.running?`uptime ${Math.floor(s.uptime/60)} min ${s.uptime%60} s`:(s.exit!=null&&s.exit!==0?`last exit code ${s.exit} - see Log`:'');
   if(s.engine_version)u+=` - engine ${s.engine_version}`+(s.engine_version!==s.gui_version?` (GUI ${s.gui_version}!)`:'');
   $('uptime').textContent=u;
+}
+async function downloadUpdate(){
+  if(!confirm(`Download and verify RRXP communicator ${lastStatus.latest_version}?`))return;
+  const r=await API.download_update();if(!r.ok)toast(r.msg);status();
+}
+async function applyUpdate(){
+  if(!confirm('Install the verified update and restart RRXP communicator? Save your work first and close the separate console version.'))return;
+  const r=await API.apply_update();if(!r.ok)toast(r.msg);status();
+}
+async function chooseConsoleUpdatePath(){
+  const r=await API.choose_console_update_path();toast(r.msg);
 }
 async function pollLog(){
   const r=await API.log(logSeq);logSeq=r.seq;if(!r.lines.length)return;
@@ -583,6 +616,9 @@ const F=[
   ['track_tx','Track N1MM-initiated TX','yn',null,'N1MM does not report PTT/CW initiated outside N1MM'],
   ['allowed_senders','Allowed sender IPs','txt',null,'space separated; empty = any sender'],
   ['log_packets','Log every RadioInfo packet','yn']]},
+ {t:'WinKeyer (RRXPV2 page in the built-in browser)',s:'winkeyer',f:[
+  ['port','WinKeyer COM port','com','off','RRXP communicator opens this port itself; the RRXPV2 page then connects without asking for a COM port. (off) = the browser asks as before. Restart the engine and reopen the page after a change.'],
+  ['allowed_origins','Pages allowed to use the WinKeyer','txt',null,'space separated; https://*.rrxp.be = every rrxp.be site (default); the CAT allowed origins are always allowed']]},
  {t:'Dashboard (GUI)',s:'gui',f:[
   ['tx_vfo','TX VFO','sel',['auto','A','B'],'auto = as reported by the rig (Kenwood/Yaesu CAT, HRD Split button, OmniRig Split/Vfo), otherwise the active VFO'],
   ['tx_vfo_color','TX VFO colour','color',null,'marks the TX VFO on the dashboard']]},
@@ -596,6 +632,7 @@ function field(sec,d){const [k,label,type,opts,hint]=d;const id=`f_${sec}_${k}`;
   if(type==='sel'){const o=(opts.includes(v)||v===''?opts:[v,...opts]);inp=`<select id="${id}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;}
   else if(type==='yn'){const y=/^(yes|true|1|on)$/i.test(v);inp=`<select id="${id}"><option ${y?'selected':''}>yes</option><option ${!y?'selected':''}>no</option></select>`;}
   else if(type==='com'){const o=comList.map(c=>`<option value="${esc(c.port)}" ${c.port==v?'selected':''}>${esc(c.port)} - ${esc(c.desc)}</option>`);
+    if(opts==='off')o.unshift(`<option value="" ${v===''?'selected':''}>(off)</option>`);
     if(v&&!comList.some(c=>c.port==v))o.unshift(`<option selected>${esc(v)}</option>`);inp=`<select id="${id}">${o.join('')}</select>`;}
   else inp=type==='color'?`<input type="color" id="${id}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(v)?v:'#c62828')}" style="width:70px;height:30px;padding:2px">`:`<input type="${type==='num'?'number':type==='pwd'?'password':'text'}" step="any" id="${id}" value="${esc(v)}" ${type==='pwd'?'autocomplete="new-password"':''}>`;
   return `<label for="${id}" data-show="${sh}">${label}</label><div data-show="${sh}">${inp}</div>`+(hint?`<div class="hint" data-show="${sh}">${hint}</div>`:'');}

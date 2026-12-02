@@ -1,45 +1,31 @@
-RRXP communicator 1.2.3 - package contents
+RRXP communicator 1.4.2 - package contents
 ==========================================
 
 Core
-  rrxp_communicator.py       engine; 25-user minimum / 32-user default CAT
-                             WebSocket, backlog 128, /cat/status and rig state
-  rrxp_gui.py / .html        GUI; CAT bind address and capacity settings
-  rrxp_version.py            version 1.2.3 (2026-10-16)
+  rrxp_communicator.py       rig, CAT, N1MM+ and WSJT-X logging engine
+  rrxp_gui.py / .html        GUI, browser and verified in-app updater
+  rrxp_version.py            version 1.4.2 (2026-12-01)
+  rrxp_credentials.py        origin-scoped credential storage
+  rrxp_wsjtx_log.py          WSJT-X / N1MM QSO log message encoding
+  dxcluster_client.py         DX cluster connection
+  tmate2_display*.py          TMate2 display drivers
 
-RRXP web frontend
-  cat_worker.js              resilient CAT Web Worker; rrxp-cat-v1
-  rrx.js                     RRXP SDR frontend integration and worker setup
-  FTDX101D.ini               supplied Yaesu rig definition
-
-Documentation
-  README.txt                 installation/configuration summary
-  README_GUI.txt             GUI and 25+ user CAT reference
-  README_HRD_IP.txt          HRD-IP backend reference
-  README_DOCUMENTATION_1.2.3.txt
-  RELEASE_NOTES_1.2.3.md
-  CHANGELOG.txt
-  RRXP Communicator what is.docx
-  RRXP_communicator_Installation_Guide.docx
-  RRXP_communicator_1.2.3_Release_Notes.docx
-  docs_gen/                  reproducible DOCX generators and shared styling
+Documentation and build
+  README*.txt                 installation and configuration guides
+  CHANGELOG.txt               release history
+  RELEASE_NOTES_1.4.2.md      current release notes
+  make_release.ps1            sanitized Windows release builder
+  *.spec, build_*.ps1/.bat    PyInstaller build definitions
 
 Verification
-  tests/test_cat_frontend.py 32-client burst, 25-user load and protocol tests
-  tests/test_tracked_vfo_userscript.py
-                             browser-script tracked-VFO routing regression checks
-  TEST_REPORT.txt            executed checks and results
-  MANIFEST.txt               release file inventory
-  SHA256SUMS.txt             SHA-256 integrity manifest
+  test_rrxp_regressions.py    engine and regression tests
+  tests/                      CAT frontend and userscript tests
 
 Supporting assets
-  userscripts/rrxp_sdr_sync.user.js
-                             userscript 6.3 with tracked-VFO routing
-  screenshots/               existing GUI reference images
-  requirements*.txt          Python runtime, GUI and build dependencies
+  userscripts/                 packaged RRXP browser userscript
+  tmate2_reference/            TMate2 mapping data
+  requirements*.txt            Python runtime, GUI and build dependencies
 
-Build note
-----------
-This release contains source, web assets and documentation. Build Windows
-executables through the normal Windows build workflow; no new EXEs are produced
-by this Linux release/documentation environment.
+The release is assembled from an allowlist and uses the default INI. Personal
+configuration, credentials, backups, logs, build outputs, and local executables
+are not included.

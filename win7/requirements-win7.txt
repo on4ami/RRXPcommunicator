@@ -1,0 +1,22 @@
+# RRXP communicator - Windows 7 edition
+# Build with Python 3.8.10 32-bit (the last Python for Windows 7 SP1).
+# The 32-bit EXEs run on 32-bit and 64-bit Windows 7, 8, 10 and 11.
+# Versions are pinned to the last releases that still support Python 3.8 / Windows 7.
+
+# runtime (engine)
+pyserial==3.5
+hidapi==0.15.0
+bitstruct==8.20.0
+pywin32==306
+
+# GUI (needs Edge WebView2 Runtime 109 on Windows 7)
+pywebview==5.4
+pythonnet==3.0.5
+clr_loader==0.2.10
+bottle==0.13.5
+proxy_tools==0.1.0
+typing_extensions==4.13.2
+
+# build - PyInstaller 6.x no longer runs on Windows 7; 5.13.2 does
+pyinstaller==5.13.2
+pyinstaller-hooks-contrib==2024.8

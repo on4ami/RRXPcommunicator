@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Regression checks for RRXP browser-script tracked-VFO routing."""
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "userscripts" / "rrxp_sdr_sync.user.js"
+
+
+class TrackedVfoUserscriptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.js = SCRIPT.read_text(encoding="utf-8")
+
+    def test_packaged_script_is_v63(self):
+        self.assertRegex(self.js, r"(?m)^// @version\s+6\.3\s*$")
+
+    def test_second_vfo_is_detected_from_gui_or_url(self):
+        self.assertIn("unsafeWindow.__RRXP_VFO === '2'", self.js)
+        self.assertRegex(self.js, r"rrxp_vfo=2")
+
+    def test_tracked_vfo_selects_matching_endpoints(self):
+        self.assertIn("SECOND ? '/freq2' : '/freq'", self.js)
+        self.assertIn("SECOND ? '/set2' : '/set'", self.js)
+
+    def test_second_vfo_write_never_sends_mode(self):
+        self.assertIn(
+            "pendingSend = SECOND ? { freq_khz: freqKhz } : { freq_khz: freqKhz, mode: mode };",
+            self.js,
+        )
+
+    def test_normal_mode_keeps_bidirectional_frequency_and_mode_payload(self):
+        match = re.search(r"pendingSend = SECOND \? (.+?) : (.+?);", self.js)
+        self.assertIsNotNone(match)
+        self.assertIn("freq_khz", match.group(2))
+        self.assertIn("mode", match.group(2))
+
+
+if __name__ == "__main__":
+    unittest.main()

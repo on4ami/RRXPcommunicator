@@ -24,7 +24,8 @@ function Fail($m) { Write-Host "[build] ERROR: $m" -ForegroundColor Red; exit 1 
 
 # ---- required source files ---------------------------------------------------
 $sources = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py",
-             "tmate2_display.py", "tmate2_display_driver.py", "rrxp_communicator.ini",
+             "rrxp_credentials.py", "rrxp_wsjtx_log.py",
+             "tmate2_display.py", "tmate2_display_driver.py", "rrxp_communicator.default.ini",
              "rrxp_communicator.spec", "requirements.txt", "requirements-build.txt",
              "rrxp_communicator.ico")
 foreach ($f in $sources) { if (-not (Test-Path $f)) { Fail "missing source file: $f" } }
@@ -93,7 +94,7 @@ if (-not (Test-Path "userscripts\rrxp_sdr_sync.user.js")) {
 
 # ---- 4. quick checks + PyInstaller -----------------------------------------------
 Info "syntax check"
-& $VPy -m py_compile rrxp_communicator.py rrxp_version.py dxcluster_client.py tmate2_display.py tmate2_display_driver.py
+& $VPy -m py_compile rrxp_communicator.py rrxp_version.py dxcluster_client.py rrxp_credentials.py rrxp_wsjtx_log.py tmate2_display.py tmate2_display_driver.py
 if ($LASTEXITCODE -ne 0) { Fail "syntax error in the sources" }
 
 Info "running PyInstaller"
@@ -109,7 +110,8 @@ $name = "RRXP_communicator_$Version"
 $rel  = Join-Path $PSScriptRoot "release\$name"
 Remove-Item -Recurse -Force $rel -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $rel | Out-Null
-Copy-Item "dist\rrxp_communicator.exe", "rrxp_communicator.ini", "rrxp_communicator.ico" $rel
+Copy-Item "dist\rrxp_communicator.exe", "rrxp_communicator.ico" $rel
+Copy-Item "rrxp_communicator.default.ini" (Join-Path $rel "rrxp_communicator.ini")
 foreach ($f in @("install_rrxp.ps1", "install.bat", "README.txt", "README_HRD_IP.txt", "CHANGELOG.txt")) {
     if (Test-Path $f) { Copy-Item $f $rel }
 }

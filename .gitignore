@@ -1,0 +1,59 @@
+# Python / virtualenvs
+__pycache__/
+*.pyc
+.venv*/
+venv/
+
+# Build output and releases
+build/
+dist/
+release/
+*.exe
+*.zip
+*.rar
+
+# Local configuration (contains passwords) - keep only the templates
+*.ini
+!rrxp_communicator.default.ini
+!rrxp_communicator.example.ini
+!win7/rrxp_communicator.default.ini
+!win7/rrxp_communicator.example.ini
+!FTDX101D.ini
+!omnirig/**/*.ini
+*.ini.bak
+rrxp_gui_windows.json
+credentials.json
+
+# Backups made during edits
+*.before-*
+*.bak
+*.bak-*
+
+# Misc local stuff
+.lumina_upload_sessions/
+Untitled*.ps1
+
+# Logs
+*.log
+*.log.txt
+
+# Old / irrelevant files kept on disk but not in the repo
+RELEASE_NOTES_1.2.*.md
+README_DOCUMENTATION_1.2.*.txt
+RRXP_communicator_1.2.*_Release_Notes.docx
+RRXP_communicator_1.2.*.patch
+add_cw_r_dashboard.patch
+MANIFEST.txt
+SHA256SUMS.txt
+screenshots/*.docx
+win7/WIN7_CHANGES.patch
+win7/JJ/
+
+# From the 1.4.2 updater branch
+.venv/
+*.py[cod]
+*.tmp
+rrxp_communicator.ini
+rrxp_communicator.ini.*
+rrxp_gui_*.json
+rrxp_log_*
