@@ -48,3 +48,12 @@ SHA256SUMS.txt
 screenshots/*.docx
 win7/WIN7_CHANGES.patch
 win7/JJ/
+
+# From the 1.4.2 updater branch
+.venv/
+*.py[cod]
+*.tmp
+rrxp_communicator.ini
+rrxp_communicator.ini.*
+rrxp_gui_*.json
+rrxp_log_*

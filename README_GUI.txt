@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.2.3  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.2  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.2.3.
+Control panel with built-in web browser for RRXP communicator 1.4.2.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -36,6 +36,26 @@ button uses it without a port picker. "Pages allowed to use the WinKeyer"
 are always allowed. (off) = the old behaviour. Only one page at a time can
 use the WinKeyer; close other programs that hold the port. Only in the
 built-in browser, not in an external Chrome/Edge.
+
+VERSION CHECK
+  At startup the GUI checks the latest stable GitHub release in the background.
+  The Dashboard lets you download and verify a newer release, then install it
+  and restart the GUI. Your INI, bookmarks and receiver lists are preserved.
+  The console executable is updated when it is beside the GUI; for a separate
+  console installation, select its folder once. Close the console program before
+  installing. Internet access is required; updates are never installed without
+  your confirmation.
+
+VFO B AND CREDENTIAL STORAGE (new in 1.3.0)
+  The RRXPV2 web app can read and write VFO B through the CAT rigctl endpoint.
+  Credential endpoints on port 4531 are restricted to origins in
+  [wsrigctl] allowed_origins; Windows stores credentials with user-scoped DPAPI.
+
+QSO LOGGING (new in 1.4.0; N1MM format in 1.4.1)
+  The RRXPV2 WinKeyer panel can send a logged QSO to POST /wsjtx-log on port
+  4531. Configure the logbook host and port in the web-app profile. The
+  `format` option supports `wsjtx` (default), `n1mm`, or `both`; use `n1mm` for
+  HRD Logbook's UDP5/ADIF-XML input on port 2333.
 
 CAT WEB FRONTEND FOR AT LEAST 25 USERS (new in 1.2.3)
   Settings > CAT WebSocket / RRXP receiver exposes Bind address and Maximum CAT

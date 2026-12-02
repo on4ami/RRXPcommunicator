@@ -10,6 +10,8 @@ RRXP communicator - change log
   so "Connect" works straight away. allowed_origins (default
   https://*.rrxp.be = every rrxp.be site; *.domain wildcards allowed) plus the [wsrigctl] origins may use it. Empty port =
   off (browser asks as before). Settings page: new "WinKeyer" card.
+- merged the in-app updater (published as GitHub release 1.4.2) into
+  this version; see the 1.4.2 entry below.
 - regression tests for the WinKeyer bridge (origin check, one client,
   bytes both ways, port released on close)
 
@@ -21,6 +23,12 @@ RRXP communicator - change log
 - regression tests for the WSJT-X / N1MM log messages and /wsjtx-log
 - build: rrxp_wsjtx_log and rrxp_credentials listed in build_windows.ps1 and
   the PyInstaller spec (hidden imports)
+- in-app updater: GUI checks for the latest stable GitHub release in the background and shows
+  an update notice when a newer version is available.
+- Download and install the official release from the GUI after confirmation;
+  verify the release asset's SHA-256 digest before installing.
+- Update the GUI and console executables while preserving user settings and
+  personal data; select and remember a separate console install folder.
 
 1.4.1  2026-11-29
 - /wsjtx-log: new field "format": "wsjtx" (default; WSJT-X type 5 + type 12),

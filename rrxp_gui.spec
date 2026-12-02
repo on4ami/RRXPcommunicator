@@ -44,6 +44,7 @@ a = Analysis(
     pathex=[str(root)],
     datas=datas,
     hiddenimports=["rrxp_communicator", "rrxp_version", "dxcluster_client",
+                   "rrxp_credentials", "rrxp_wsjtx_log",
                    "tmate2_display", "tmate2_display_driver",
                    "hid", "bitstruct", "serial", "serial.tools.list_ports",
                    "pythoncom", "pywintypes", "win32com", "win32com.client",

@@ -19,7 +19,7 @@ Set-Location -Path $PSScriptRoot
 function Info($m) { Write-Host "[release] $m" -ForegroundColor Cyan }
 function Warn($m) { Write-Host "[release] WARNING: $m" -ForegroundColor Yellow }
 function Fail($m) { Write-Host "[release] ERROR: $m" -ForegroundColor Red; exit 1 }
-function Py {
+function Invoke-PythonCommand {
     $venv = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
     if (Test-Path $venv) { & $venv @args; return }
     if (Get-Command py -ErrorAction SilentlyContinue) { & py -3 @args; return }
@@ -41,8 +41,10 @@ if (-not $top -or $top.Matches[0].Groups[1].Value -ne $ver) {
 }
 
 $required = @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py", "dxcluster_client.py",
+              "rrxp_credentials.py", "rrxp_wsjtx_log.py",
               "tmate2_display.py", "tmate2_display_driver.py", "rrxp_communicator.spec", "rrxp_gui.spec",
               "test_rrxp_regressions.py", "PACKAGE_CONTENTS.txt", "rrxp_communicator.example.ini",
+              "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py",
               "build_windows.bat", "build_windows.ps1", "build_gui.bat", "build_gui.ps1",
               "install.bat", "install_rrxp.ps1", "install_gui.bat", "install_gui_shortcut.ps1",
               "rrxp_communicator.ico", "rrxp_communicator.default.ini", "userscripts\rrxp_sdr_sync.user.js",
@@ -78,12 +80,12 @@ foreach ($f in @("README.txt", "README_GUI.txt")) {
 $us = Select-String -Path "userscripts\rrxp_sdr_sync.user.js" -Pattern '@version\s+(\S+)' | Select-Object -First 1
 Info "browser script $($us.Matches[0].Groups[1].Value)"
 Info "running regression tests"
-Py -m unittest -v test_rrxp_regressions.py
+Invoke-PythonCommand -m unittest -v test_rrxp_regressions.py
 if ($LASTEXITCODE -ne 0) { Fail "regression tests failed" }
 
 # ---------------------------------------------------------------- 2. sanitize source
 if (Test-Path "sanitize_source.py") {
-    Py sanitize_source.py
+    Invoke-PythonCommand sanitize_source.py
     if ($LASTEXITCODE -ne 0) { Fail "sanitize_source.py failed" }
 } else { Warn "sanitize_source.py not found - personal defaults in the code are not removed" }
 
@@ -124,7 +126,9 @@ Set-Content -Path "$out\VERSION.txt" -Value "RRXP communicator $ver" -Encoding A
 if (-not $NoSource) {
     $s = "$out\source"
     New-Item -ItemType Directory -Force -Path $s | Out-Null
+    New-Item -ItemType Directory -Force -Path "$s\tests" | Out-Null
     foreach ($f in @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py", "dxcluster_client.py",
+                     "rrxp_credentials.py", "rrxp_wsjtx_log.py",
                      "tmate2_display.py", "tmate2_display_driver.py", "rrxp_communicator.spec", "rrxp_gui.spec",
                      "test_rrxp_regressions.py", "PACKAGE_CONTENTS.txt", "rrxp_communicator.example.ini",
                      "requirements.txt", "requirements-build.txt", "requirements-gui.txt",
@@ -132,8 +136,10 @@ if (-not $NoSource) {
                      "install.bat", "install_rrxp.ps1", "install_gui.bat", "install_gui_shortcut.ps1",
                      "make_share.bat", "make_share.ps1", "make_release.bat", "make_release.ps1", "sanitize_source.py",
                      "rrxp_communicator.ico", "rrxp_communicator.default.ini", "README.txt", "README_GUI.txt",
-                     "README_HRD_IP.txt", "CHANGELOG.txt", "RELEASE_NOTES_$ver.md", ".gitignore")) { if (Test-Path $f) { Copy-Item $f $s } }
+                     "README_HRD_IP.txt", "CHANGELOG.txt", "RELEASE_NOTES_1.4.0.md", "RELEASE_NOTES_1.4.1.md",
+                     "RELEASE_NOTES_$ver.md", ".gitignore")) { if (Test-Path $f) { Copy-Item $f $s } }
     Copy-Item "rrxp_communicator.default.ini" "$s\rrxp_communicator.ini"
+    Copy-Item "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py" "$s\tests"
     foreach ($d in @("userscripts", "docs_gen", "tmate2_reference")) {
         if (Test-Path $d) { Copy-Item -Recurse $d $s }
     }

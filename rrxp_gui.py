@@ -13,25 +13,177 @@ Windows 10/11 have the Edge WebView2 runtime built in.
 from __future__ import annotations
 
 import base64
+import http.client
 import html as htmlmod
 import hashlib
 import json
 import math
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+import zlib
 from collections import deque
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Optional
 
 from rrxp_version import __version__, VERSION_DATE
 
 GUI_NAME = "RRXP communicator"
+GITHUB_RELEASE_API = "https://api.github.com/repos/on4ami/RRXPcommunicator/releases/latest"
+UPDATE_SETTINGS_PATH = (Path(os.environ.get("LOCALAPPDATA") or
+                             (Path.home() / "AppData" / "Local")) /
+                       "RRXP_communicator" / "update_settings.json")
+UPDATE_ARCHIVE_NAME = "RRXP_communicator_{version}.zip"
+UPDATE_ROOT_FILES = {
+    "rrxp_gui.exe", "rrxp_communicator.exe", "README_GUI.txt", "README.txt",
+    "CHANGELOG.txt", "VERSION.txt", "rrxp_communicator.ico",
+}
+UPDATE_USER_SCRIPT = "userscripts/rrxp_sdr_sync.user.js"
+_UPDATE_APPLIER = r"""param([int]$ParentPid, [string]$GuiTarget, [string]$ConsoleTarget)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$stage = Split-Path -Parent $PSCommandPath
+$payload = Join-Path $stage 'payload'
+$changes = New-Object System.Collections.ArrayList
+
+function Replace-ManagedPath([string]$Source, [string]$Destination) {
+    if (-not (Test-Path -LiteralPath $Source)) { return }
+    $parent = Split-Path -Parent $Destination
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    $new = "$Destination.rrxp-update-new"
+    $backup = "$Destination.rrxp-update-backup"
+    $hadOld = $false
+    if ((Test-Path -LiteralPath $new) -or (Test-Path -LiteralPath $backup)) {
+        throw "An unfinished update file already exists beside $Destination"
+    }
+    try {
+        $isDirectory = Test-Path -LiteralPath $Source -PathType Container
+        if ($isDirectory) { Copy-Item -LiteralPath $Source -Destination $new -Recurse }
+        else { Copy-Item -LiteralPath $Source -Destination $new }
+        $hadOld = Test-Path -LiteralPath $Destination
+        if ($hadOld) { Move-Item -LiteralPath $Destination -Destination $backup }
+        Move-Item -LiteralPath $new -Destination $Destination
+    } catch {
+        if (Test-Path -LiteralPath $new) {
+            Remove-Item -LiteralPath $new -Recurse -Force
+        }
+        if ($hadOld -and (Test-Path -LiteralPath $backup)) {
+            Move-Item -LiteralPath $backup -Destination $Destination
+        }
+        throw
+    }
+    $null = $changes.Add([pscustomobject]@{
+        Destination = $Destination; Backup = $backup; HadOld = $hadOld
+    })
+}
+
+try {
+    Wait-Process -Id $ParentPid -ErrorAction SilentlyContinue
+    if ($ConsoleTarget) {
+        $consoleExe = Join-Path $ConsoleTarget 'rrxp_communicator.exe'
+        do {
+            $running = Get-CimInstance Win32_Process -Filter "Name='rrxp_communicator.exe'" |
+                Where-Object { $_.ExecutablePath -and
+                    [IO.Path]::GetFullPath($_.ExecutablePath) -ieq [IO.Path]::GetFullPath($consoleExe) }
+            if ($running) { Start-Sleep -Seconds 1 }
+        } while ($running)
+    }
+    Replace-ManagedPath (Join-Path $payload 'rrxp_gui.exe') (Join-Path $GuiTarget 'rrxp_gui.exe')
+    if ($ConsoleTarget) {
+        Replace-ManagedPath (Join-Path $payload 'rrxp_communicator.exe') (Join-Path $ConsoleTarget 'rrxp_communicator.exe')
+    }
+    $roots = @($GuiTarget)
+    if ($ConsoleTarget -and
+        -not [String]::Equals([IO.Path]::GetFullPath($GuiTarget),
+                              [IO.Path]::GetFullPath($ConsoleTarget),
+                              [StringComparison]::OrdinalIgnoreCase)) {
+        $roots += $ConsoleTarget
+    }
+    foreach ($root in $roots) {
+        foreach ($name in @('README_GUI.txt', 'README.txt', 'CHANGELOG.txt', 'VERSION.txt',
+                            'rrxp_communicator.ico', 'userscripts\rrxp_sdr_sync.user.js')) {
+            $source = Join-Path $payload $name
+            $destination = Join-Path $root $name
+            Replace-ManagedPath $source $destination
+        }
+    }
+    Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe') -WorkingDirectory $GuiTarget
+    foreach ($change in $changes) {
+        if ($change.HadOld -and (Test-Path -LiteralPath $change.Backup)) {
+            Remove-Item -LiteralPath $change.Backup -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Start-Sleep -Seconds 2
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+} catch {
+    for ($i = $changes.Count - 1; $i -ge 0; $i--) {
+        $change = $changes[$i]
+        if (Test-Path -LiteralPath $change.Destination) {
+            Remove-Item -LiteralPath $change.Destination -Recurse -Force
+        }
+        if ($change.HadOld -and (Test-Path -LiteralPath $change.Backup)) {
+            Move-Item -LiteralPath $change.Backup -Destination $change.Destination
+        }
+    }
+    [void][System.Windows.Forms.MessageBox]::Show(
+        "The update could not be completed. Your settings were not changed.`n`n$($_.Exception.Message)",
+        'RRXP communicator update', 'OK', 'Error')
+    exit 1
+}
+"""
+
+
+def _version_parts(version: str) -> Optional[tuple[int, int, int]]:
+    match = re.fullmatch(r"[vV]?(\d+)\.(\d+)\.(\d+)", str(version).strip())
+    return tuple(map(int, match.groups())) if match else None
+
+
+def _is_newer_version(latest: str, current: str) -> bool:
+    latest_parts = _version_parts(latest)
+    current_parts = _version_parts(current)
+    return latest_parts is not None and current_parts is not None and latest_parts > current_parts
+
+
+def _update_asset(release: dict, version: str) -> Optional[dict]:
+    expected_name = UPDATE_ARCHIVE_NAME.format(version=version)
+    assets = release.get("assets", [])
+    for asset in assets if isinstance(assets, list) else []:
+        if not isinstance(asset, dict) or asset.get("name") != expected_name:
+            continue
+        url = asset.get("browser_download_url", "")
+        if not isinstance(url, str):
+            return None
+        parsed = urllib.parse.urlparse(url)
+        digest = asset.get("digest", "")
+        size = asset.get("size")
+        if (parsed.scheme != "https" or parsed.netloc.lower() != "github.com" or
+                parsed.query or parsed.fragment or
+                not parsed.path.startswith("/on4ami/RRXPcommunicator/releases/download/") or
+                not isinstance(size, int) or size <= 0 or
+                not isinstance(digest, str) or
+                not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest)):
+            return None
+        return {"url": url, "size": size, "sha256": digest.split(":", 1)[1].lower()}
+    return None
+
+
+def _powershell_executable() -> Optional[str]:
+    executable = shutil.which("powershell.exe")
+    if executable:
+        return executable
+    windows = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    fallback = windows / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    return str(fallback) if fallback.is_file() else None
 
 
 # --------------------------------------------------------------------------- #
@@ -1278,6 +1430,17 @@ class Api:
         self.windows: dict = {}
         self.win_second: dict = {}         # id(window) -> on the 2nd VFO
         self._warned_version = None
+        self._latest_version = None
+        self._update_available = False
+        self._update_check_started = False
+        self._update_asset = None
+        self._update_state = "checking"
+        self._update_message = "Checking GitHub for updates..."
+        self._update_progress = 0
+        self._update_stage: Optional[Path] = None
+        self._update_lock = threading.Lock()
+        self.main_window = None
+        self.folder_dialog = None
         self.media_flag = False
         self.secure_origins: list = []
         self.spots: deque = deque(maxlen=500)
@@ -1295,6 +1458,260 @@ class Api:
     def info(self):
         return {"version": __version__, "date": VERSION_DATE, "ini": str(INI_PATH),
                 "folder": str(app_dir()), "ini_exists": INI_PATH.is_file()}
+
+    def _start_update_check(self):
+        if self._update_check_started:
+            return
+        self._update_check_started = True
+        threading.Thread(target=self._check_for_updates, name="version-check", daemon=True).start()
+
+    def _check_for_updates(self):
+        req = urllib.request.Request(
+            GITHUB_RELEASE_API,
+            headers={"Accept": "application/vnd.github+json",
+                     "User-Agent": f"RRXP-communicator/{__version__}",
+                     "X-GitHub-Api-Version": "2022-11-28"})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                release = json.loads(response.read().decode("utf-8"))
+            latest = release.get("tag_name", "") if isinstance(release, dict) else ""
+            latest_parts = _version_parts(latest)
+            current_parts = _version_parts(__version__)
+            if latest_parts is None or current_parts is None:
+                raise ValueError(f"GitHub returned an invalid release version: {latest!r}")
+            self._latest_version = latest
+            self._update_available = latest_parts > current_parts
+            if not self._update_available:
+                self._update_state = "current"
+                self._update_message = "You are using the latest version."
+                return
+            canonical_version = ".".join(map(str, latest_parts))
+            self._update_asset = _update_asset(release, canonical_version)
+            if self._update_asset:
+                self._update_state = "available"
+                self._update_message = "A verified installer is ready to download."
+            else:
+                self._update_state = "manual"
+                self._update_message = "Automatic installation is unavailable for this release. Open the release page to update manually."
+            self.engine.add(f"[gui] version {latest} is available (current version: {__version__})")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                self._update_state = "current"
+                self._update_message = "No published GitHub release is available yet."
+                return
+            self._update_state = "error"
+            self._update_message = "Could not check for updates. Check your internet connection and try again later."
+            self.engine.add(f"[gui] version check failed: {exc}")
+        except (OSError, ValueError, UnicodeError) as exc:
+            self._update_state = "error"
+            self._update_message = "Could not check for updates. Check your internet connection and try again later."
+            self.engine.add(f"[gui] version check failed: {exc}")
+
+    def _console_update_target(self) -> Optional[Path]:
+        installed_here = app_dir() / "rrxp_communicator.exe"
+        if installed_here.is_file():
+            return app_dir()
+        try:
+            settings = json.loads(UPDATE_SETTINGS_PATH.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            self.engine.add(f"[gui] cannot read saved console install location: {exc}")
+            return None
+        target = settings.get("console_path") if isinstance(settings, dict) else None
+        if not isinstance(target, str) or not target.strip():
+            return None
+        try:
+            path = Path(target).expanduser().resolve()
+        except OSError as exc:
+            self.engine.add(f"[gui] invalid saved console install location: {exc}")
+            return None
+        return path if (path / "rrxp_communicator.exe").is_file() else None
+
+    def choose_console_update_path(self):
+        if self.main_window is None or self.folder_dialog is None:
+            return {"ok": False, "msg": "Folder picker is not available."}
+        try:
+            selected = self.main_window.create_file_dialog(
+                self.folder_dialog, directory=str(app_dir()))
+        except Exception as exc:
+            return {"ok": False, "msg": f"Could not open folder picker: {exc}"}
+        if not selected:
+            return {"ok": False, "msg": "Folder selection cancelled."}
+        try:
+            target = Path(selected[0]).resolve()
+        except (OSError, TypeError, ValueError) as exc:
+            return {"ok": False, "msg": f"Invalid folder: {exc}"}
+        if not (target / "rrxp_communicator.exe").is_file():
+            return {"ok": False, "msg": "That folder does not contain rrxp_communicator.exe."}
+        try:
+            UPDATE_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            temp_path = UPDATE_SETTINGS_PATH.with_suffix(".tmp")
+            temp_path.write_text(json.dumps({"console_path": str(target)}, indent=2),
+                                 encoding="utf-8")
+            temp_path.replace(UPDATE_SETTINGS_PATH)
+        except OSError as exc:
+            return {"ok": False, "msg": f"Could not save the console install location: {exc}"}
+        return {"ok": True, "msg": "Console install location saved for future updates."}
+
+    @staticmethod
+    def _extract_update_payload(archive_path: Path, payload_dir: Path, version: str) -> None:
+        expected_root = f"RRXP_communicator_{version}"
+        required = {"rrxp_gui.exe", "rrxp_communicator.exe"}
+        seen = set()
+        with zipfile.ZipFile(archive_path) as archive:
+            for entry in archive.infolist():
+                member = PurePosixPath(entry.filename)
+                if member.is_absolute() or any(part in ("", ".", "..") for part in member.parts):
+                    raise ValueError("The release archive contains an unsafe path.")
+                if not member.parts or member.parts[0] != expected_root or entry.is_dir():
+                    continue
+                relative = PurePosixPath(*member.parts[1:]).as_posix()
+                if relative not in UPDATE_ROOT_FILES and relative != UPDATE_USER_SCRIPT:
+                    continue
+                key = relative.casefold()
+                if key in seen:
+                    raise ValueError(f"The release archive contains duplicate file {relative}.")
+                seen.add(key)
+                destination = payload_dir.joinpath(*PurePosixPath(relative).parts)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(entry) as source, destination.open("wb") as target:
+                    shutil.copyfileobj(source, target)
+        if not required.issubset(seen):
+            raise ValueError("The release archive is missing one or more program executables.")
+
+    def download_update(self):
+        if not self._update_available or not self._update_asset:
+            return {"ok": False, "msg": "No verified update is available for automatic installation."}
+        if not getattr(sys, "frozen", False):
+            return {"ok": False, "msg": "Install the packaged Windows GUI before using in-app updates."}
+        with self._update_lock:
+            if self._update_state not in ("available", "error"):
+                return {"ok": False, "msg": "The update cannot be downloaded in its current state."}
+            self._update_state = "downloading"
+            self._update_progress = 0
+            self._update_message = "Downloading and verifying the official release..."
+        threading.Thread(target=self._download_update, name="release-download", daemon=True).start()
+        return {"ok": True, "msg": "Update download started."}
+
+    def _download_update(self):
+        stage = None
+        try:
+            asset = self._update_asset
+            version = ".".join(map(str, _version_parts(self._latest_version)))
+            stage = Path(tempfile.mkdtemp(prefix="RRXP_communicator_update_"))
+            self._update_stage = stage
+            archive_path = stage / UPDATE_ARCHIVE_NAME.format(version=version)
+            req = urllib.request.Request(
+                asset["url"], headers={"Accept": "application/octet-stream",
+                                       "User-Agent": f"RRXP-communicator/{__version__}"})
+            digest = hashlib.sha256()
+            total = 0
+            with urllib.request.urlopen(req, timeout=30) as response, archive_path.open("wb") as output:
+                while True:
+                    chunk = response.read(256 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > asset["size"]:
+                        raise ValueError("The downloaded release is larger than GitHub reported.")
+                    digest.update(chunk)
+                    output.write(chunk)
+                    self._update_progress = min(99, int(total * 100 / asset["size"]))
+            if total != asset["size"]:
+                raise ValueError("The downloaded release size does not match GitHub's metadata.")
+            if digest.hexdigest() != asset["sha256"]:
+                raise ValueError("The release checksum does not match GitHub's SHA-256 digest.")
+            payload = stage / "payload"
+            payload.mkdir()
+            self._extract_update_payload(archive_path, payload, version)
+            archive_path.unlink()
+            self._update_progress = 100
+            self._update_state = "ready"
+            self._update_message = "Download verified. Install and restart when ready."
+            self.engine.add(f"[gui] release {self._latest_version} downloaded and verified")
+        except (OSError, ValueError, EOFError, http.client.HTTPException,
+                zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError,
+                NotImplementedError, zlib.error) as exc:
+            self._update_state = "error"
+            self._update_message = f"Update download failed: {exc}"
+            self.engine.add(f"[gui] update download failed: {exc}")
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+            self._update_stage = None
+
+    def _console_process_running(self, target: Path) -> bool:
+        powershell = _powershell_executable()
+        if not powershell:
+            raise OSError("Windows PowerShell was not found.")
+        command = (
+            "$ErrorActionPreference='Stop'; try { "
+            "$target=[IO.Path]::GetFullPath($env:RRXP_CONSOLE_EXE); "
+            "$p=Get-CimInstance Win32_Process -Filter \"Name='rrxp_communicator.exe'\" | "
+            "Where-Object { $_.ExecutablePath -and "
+            "[IO.Path]::GetFullPath($_.ExecutablePath) -ieq $target }; "
+            "if ($p) { 'RUNNING' } else { 'CLEAR' } "
+            "} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }")
+        env = dict(os.environ, RRXP_CONSOLE_EXE=str(target / "rrxp_communicator.exe"))
+        result = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=env)
+        if result.returncode != 0:
+            raise OSError(result.stderr.strip() or "Could not check whether the console program is running.")
+        if result.stdout.strip() not in ("RUNNING", "CLEAR"):
+            raise OSError("Could not determine whether the console program is running.")
+        return result.stdout.strip() == "RUNNING"
+
+    def apply_update(self):
+        if self.main_window is None or not getattr(sys, "frozen", False):
+            return {"ok": False, "msg": "In-app installation is only available in the packaged Windows GUI."}
+        if self._update_state != "ready" or self._update_stage is None:
+            return {"ok": False, "msg": "Download and verify the update before installing it."}
+        gui_target = app_dir()
+        console_target = self._console_update_target()
+        if console_target:
+            try:
+                if self._console_process_running(console_target):
+                    return {"ok": False, "msg": "Close the console version before installing the update, then try again."}
+            except (OSError, subprocess.SubprocessError) as exc:
+                return {"ok": False, "msg": f"Could not safely check the console process: {exc}"}
+        with self._update_lock:
+            if self._update_state != "ready":
+                return {"ok": False, "msg": "The update cannot be installed in its current state."}
+            self._update_state = "installing"
+        powershell = _powershell_executable()
+        if not powershell:
+            self._update_state = "ready"
+            return {"ok": False, "msg": "Windows PowerShell was not found; open the release page to update manually."}
+        script = self._update_stage / "apply_update.ps1"
+        helper = None
+        try:
+            script.write_text(_UPDATE_APPLIER, encoding="utf-8")
+            args = [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                    "-WindowStyle", "Hidden", "-File", str(script),
+                    "-ParentPid", str(os.getpid()), "-GuiTarget", str(gui_target),
+                    "-ConsoleTarget", str(console_target) if console_target else ""]
+            helper = subprocess.Popen(args, cwd=str(gui_target),
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            time.sleep(0.2)
+            if helper.poll() is not None:
+                self._update_state = "ready"
+                self._update_message = "The update helper could not start. Open the release page to update manually."
+                return {"ok": False, "msg": self._update_message}
+        except OSError as exc:
+            self._update_state = "ready"
+            return {"ok": False, "msg": f"Could not start the installer: {exc}"}
+        self._update_message = "Installing the verified update and restarting RRXP..."
+        try:
+            self.main_window.destroy()
+        except Exception as exc:
+            if helper is not None:
+                helper.terminate()
+            self._update_state = "ready"
+            self._update_message = f"Could not close the GUI for installation: {exc}"
+            return {"ok": False, "msg": self._update_message}
+        return {"ok": True, "msg": "Update installer started."}
 
     # ---- map tiles -----------------------------------------------------------
     def tile_base(self):
@@ -1368,7 +1785,13 @@ class Api:
         st = {"running": self.engine.running(), "uptime": 0, "freq_khz": None, "mode": None,
               "backend": None, "vfo": None, "online": False, "ports": ports,
               "exit": self.engine.last_exit, "gui_version": __version__,
-              "spots": len(self.spots), "n1mm_enabled": False}
+              "spots": len(self.spots), "n1mm_enabled": False,
+              "update_available": self._update_available,
+              "latest_version": self._latest_version,
+              "update_state": self._update_state,
+              "update_message": self._update_message,
+              "update_progress": self._update_progress,
+              "update_installable": bool(self._update_asset and getattr(sys, "frozen", False))}
         g = ini_read_values(self._ini_text()).get("gui", {})
         col = (g.get("tx_vfo_color") or "").strip()
         st["tx_color"] = col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else "#c62828"
@@ -2345,6 +2768,7 @@ def main() -> int:
         print("pywebview missing:  py -m pip install pywebview")
         return 2
     api = Api()
+    api._start_update_check()
     try:
         api.tile_port = start_tile_server(api.engine.add)
         api.engine.add(f"[gui] map tile server on 127.0.0.1:{api.tile_port}, cache {tile_cache_dir()}")
@@ -2370,11 +2794,16 @@ def main() -> int:
                                 x=main_geom["x"], y=main_geom["y"],
                                 width=main_geom["width"], height=main_geom["height"],
                                 min_size=(980, 640))
+    api.main_window = win
+    api.folder_dialog = webview.FOLDER_DIALOG
     threading.Thread(target=api.spot_loop, daemon=True).start()
 
     def on_closing():
         api._save_geometry_now("main", win, (980, 640))
         api._closing.set()
+        if api._update_state == "ready" and api._update_stage is not None:
+            shutil.rmtree(api._update_stage, ignore_errors=True)
+            api._update_stage = None
         api.engine.stop()
         for w in list(api.windows.values()):
             try:

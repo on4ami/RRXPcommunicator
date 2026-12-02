@@ -509,7 +509,7 @@ class WinKeyerBridgeTests(unittest.TestCase):
         thread.start()
         port = server.server_address[1]
         try:
-            sock, status = self._connect(port, "https://evil.example")
+            sock, status = self._connect(port, "https://evil.invalid")   # *.example would match
             self.assertIn(b"403", status)
             sock.close()
 

@@ -9,6 +9,17 @@ Release date: 2026-12-01
 - `name` and `grid` (locator) were already supported; the RRXPV2 WinKeyer panel now has fields for name, QTH and
   locator, which can also be filled in by right-clicking a word in the CW decoder.
 
+## In-app updates
+
+- The GUI checks GitHub for a newer stable release in the background and shows
+  an update notice on the Dashboard.
+- Downloaded release ZIPs are checked against GitHub's published SHA-256 asset
+  digest before installation.
+- Installation starts only after confirmation and preserves the user's INI,
+  bookmarks, and receiver lists.
+- The GUI and console executables can be updated together. A separate console
+  installation folder can be selected and remembered.
+
 ## Compatibility
 
 Unchanged from 1.4.1; requests without `qth` behave as before.
