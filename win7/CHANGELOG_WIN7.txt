@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+next (unreleased)
+- same dashboard tidy-up as the normal version
+
 1.4.3-win7.1  2026-12-02
 - same as the normal 1.4.3: WinKeyer via RRXP communicator ([winkeyer] port),
   so the RRXPV2 page no longer asks for the WinKeyer COM port every time

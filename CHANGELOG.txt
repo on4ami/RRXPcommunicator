@@ -1,5 +1,11 @@
 RRXP communicator - change log
 ==============================
+next (unreleased)
+- Dashboard tidied: audio output and the 2nd VFO "Tune 2nd" field removed
+  from the dashboard (audio output stays in Settings); rig controls grouped
+  as Tune / Mode / Band rows, mode/VFO/backend pills in the Rig header,
+  "Open SDR on the 2nd VFO" moved to the Quick open card.
+
 1.4.3  2026-12-02
 - WinKeyer without the COM-port question: the built-in browser (WebView2)
   does not keep a Web Serial permission between starts, so the RRXPV2 page
