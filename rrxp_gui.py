@@ -1464,6 +1464,18 @@ class Engine:
 # API exposed to the UI (window.pywebview.api)
 # --------------------------------------------------------------------------- #
 class Api:
+    def __dir__(self):
+        """Only the API methods (1.4.8).
+
+        pywebview builds the JavaScript bridge by walking dir(api) recursively.
+        Data attributes such as main_window (a pywebview Window with its .NET
+        form), engine or windows sent it through thousands of .NET objects; with
+        the main window still being set up that walk could block the window
+        ("Not Responding", "version ?" and an empty dashboard).
+        """
+        cls = type(self)
+        return sorted(n for n in dir(cls) if not n.startswith("_") and callable(getattr(cls, n, None)))
+
     def __init__(self):
         self.engine = Engine()
         self.windows: dict = {}

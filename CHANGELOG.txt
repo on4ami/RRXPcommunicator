@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.8  2026-12-03
+- fix: the GUI could start as "Not Responding" with "version ?", an empty
+  dashboard and no Quick open buttons. pywebview builds the JavaScript bridge
+  by walking every public attribute of the GUI API object, including the main
+  window and its .NET form; while the window was being set up that walk could
+  block it. The API object now only shows its methods to pywebview.
+
 1.4.7  2026-12-03
 - Rig card frames follow the rig: green frame = RX VFO, red frame = TX VFO.
   RX and TX on the same VFO = green frame with a red outer ring. Before, the

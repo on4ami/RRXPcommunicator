@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.8-win7.1  2026-12-03
+- same as the normal 1.4.8: fix for a GUI that could start as "Not Responding"
+
 1.4.7-win7.1  2026-12-03
 - same as the normal 1.4.7: green frame = RX VFO, red frame = TX VFO
   (the win7 edition has no in-app updater)

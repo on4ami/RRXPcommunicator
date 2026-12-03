@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.7  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.8  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.7.
+Control panel with built-in web browser for RRXP communicator 1.4.8.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
