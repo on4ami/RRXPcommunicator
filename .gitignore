@@ -57,3 +57,6 @@ rrxp_communicator.ini
 rrxp_communicator.ini.*
 rrxp_gui_*.json
 rrxp_log_*
+
+# Written into the release folder by build_windows.ps1; not a source file
+/VERSION.txt

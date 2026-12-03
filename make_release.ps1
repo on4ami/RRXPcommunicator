@@ -69,7 +69,7 @@ if ($engine -notmatch 'class N1MMUdpService' -or $engine -notmatch 'parse_n1mm_r
     Fail "rrxp_communicator.py lacks the N1MM+ RadioInfo UDP service"
 }
 $defaultIni = Get-Content "rrxp_communicator.default.ini" -Raw
-if ($defaultIni -notmatch '(?m)^\[n1mm\]$' -or $defaultIni -notmatch '(?m)^port\s*=\s*12060\s*$') {
+if ($defaultIni -notmatch '(?m)^\[n1mm\][ \t]*\r?$' -or $defaultIni -notmatch '(?m)^port\s*=\s*12060\s*$') {
     Fail "rrxp_communicator.default.ini lacks [n1mm] UDP port 12060"
 }
 
