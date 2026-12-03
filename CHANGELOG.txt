@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.10  2026-12-03
+- Dashboard Quick open: one row of bookmark buttons. Left-click opens the SDR
+  on VFO A, right-click on VFO B. The separate "Open SDR on the 2nd VFO" row
+  is gone.
+- The Browser-script install page button moved from Quick open to Tools &
+  help (Documents & folders).
+
 1.4.9  2026-12-03
 - RX VFO on the FTDX-9000: the engine asks the rig with FR; through OmniRig
   (SendCustomCommand). FR0/FR1 = VFO A, FR2 = dual receive (A and B), FR3 =

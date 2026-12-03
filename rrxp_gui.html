@@ -150,7 +150,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
   <div class="card">
     <h3>Quick open</h3>
     <div id="quick"></div>
-    <div class="small" id="open2" style="margin-top:8px"></div>
+    <div class="small" style="margin-top:8px">Left-click = open on VFO A, right-click = open on VFO B.</div>
   </div>
 </section>
 
@@ -337,7 +337,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
       <button class="btn sec" onclick="op('folder')">Program folder</button>
       <button class="btn sec" onclick="op('ini')">Open INI in editor</button>
       <button class="btn sec" onclick="op('tiles')">Map tile cache folder</button>
-      <button class="btn sec" onclick="ext('/install')">Tampermonkey script install page</button>
+      <button class="btn sec" onclick="ext('/install')">Browser-script install page</button>
       <p class="small" id="about"></p></div>
   </div>
 </section>
@@ -362,7 +362,7 @@ $('flt').oninput=()=>{const f=$('flt').value.toLowerCase();document.querySelecto
 /* ---------------- engine ---------------- */
 async function eng(a){const r=a==='stop'?await API.stop():await API[a]($('dbg').checked);toast(r.msg);status();}
 async function mode(m){const r=await API.set_mode(m);if(!r.ok)toast(r.msg);}
-function updVfos(s){const act=(s.vfo||'A').toUpperCase();
+function updVfos(s){const act=(s.vfo||'A').toUpperCase();actVfo=act;
   let a=s.vfo_a_khz,b=s.vfo_b_khz;if(a===undefined&&b===undefined){a=act==='A'?s.freq_khz:null;b=act==='B'?s.freq_khz:null;}
   $('freq').textContent=fmtFreq(a);$('freqB').textContent=fmtFreq(b);
   $('vboxA').classList.toggle('act',act==='A');$('vboxB').classList.toggle('act',act==='B');
@@ -677,9 +677,11 @@ function renderBm(){$('bml').innerHTML=bms.map((b,i)=>`<div class="bm"><span cla
   <label class="small"><input type="checkbox" ${b.inject?'checked':''} onchange="bms[${i}].inject=this.checked;API.save_bookmarks(bms)"> sync</label>
   <button class="btn" onclick="openBm(${i})">Open</button><button class="btn sec" title="open tracking the 2nd VFO" onclick="openBm(${i},true)">2nd VFO</button><button class="btn sec" onclick="API.open_external(bms[${i}].url)">External</button>
   <button class="btn sec" onclick="bms.splice(${i},1);API.save_bookmarks(bms);renderBm()">&#10005;</button></div>`).join('');
-  $('open2').innerHTML='Open SDR on the 2nd VFO: '+(bms.filter(b=>b.inject).length?bms.map((b,i)=>b.inject?`<button class="btn sec sm" onclick="openBm(${i},true)">${esc(b.name)}</button>`:'').join(''):'(no sync bookmarks)');$('quick').innerHTML=bms.map((b,i)=>`<button class="btn sec" onclick="openBm(${i})">${esc(b.name)}</button>`).join('')+
-   `<button class="btn sec" onclick="ext('/install')">Browser-script install page</button>`;}
+  $('quick').innerHTML=bms.map((b,i)=>`<button class="btn sec" title="left-click: open on VFO A - right-click: open on VFO B" onclick="openVfo(${i},'A')" oncontextmenu="event.preventDefault();openVfo(${i},'B')">${esc(b.name)}</button>`).join('')||'<span class="small">(no bookmarks)</span>';}
 function needEngine(){if(!lastStatus.online){toast('start the engine first');return false;}return true;}
+let actVfo='A';
+// Quick open: open the SDR on a fixed VFO; 'second' = the VFO that is not the active one
+function openVfo(i,v){openBm(i,v!==actVfo);}
 function openBm(i,second){const b=bms[i];if((b.inject||second)&&!needEngine())return;API.open_browser(b.url,b.name,b.inject||!!second,!!second);}
 function addBm(){const n=$('bmName').value.trim(),u=$('bmUrl').value.trim();if(!n||!u)return toast('name and address needed');
   bms.push({name:n,url:u,inject:$('bmInj').checked});API.save_bookmarks(bms);renderBm();$('bmName').value=$('bmUrl').value='';}
