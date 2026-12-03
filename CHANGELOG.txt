@@ -1,6 +1,6 @@
 RRXP communicator - change log
 ==============================
-next (unreleased)
+1.4.4  2026-12-03
 - Dashboard tidied: audio output and the 2nd VFO "Tune 2nd" field removed
   from the dashboard (audio output stays in Settings); rig controls grouped
   as Tune / Mode / Band rows, mode/VFO/backend pills in the Rig header,

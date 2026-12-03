@@ -1,4 +1,4 @@
-RRXP communicator 1.4.2
+RRXP communicator 1.4.4
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -27,7 +27,7 @@ PORTS (all 127.0.0.1 by default - no firewall rule needed)
   7373  outgoing to the DX cluster
 
 INSTALL ON A TARGET PC (no Python needed)
-  1. Unzip RRXP_communicator_1.4.2.zip to a temporary folder
+  1. Unzip RRXP_communicator_1.4.4.zip to a temporary folder
   2. install.bat          console program, INI, shortcuts
        install.bat -Target D:\RRXP     other folder
        install.bat -Firewall           (as administrator) only for LAN access
