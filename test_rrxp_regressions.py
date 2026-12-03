@@ -576,5 +576,43 @@ class WinKeyerBridgeTests(unittest.TestCase):
             thread.join(2.0)
 
 
+class RxVfoTests(unittest.TestCase):
+    """1.4.6: the receive VFO from OmniRig (Vfo = PM_VFOAA/AB/BA/BB) is shown in the GUI."""
+
+    def _poll(self, vfo_value):
+        b = object.__new__(rrxp.OmniRigBackend)
+        b.rig = types.SimpleNamespace(Status=b.ST_ONLINE, StatusStr="On-line")
+        b._last_status = b.ST_ONLINE
+        b._online_since = 0.0
+        b.mode_map = {}
+        b.tx_source = "off"
+        b._pending = []
+        raw = {"FreqA": 7020958, "FreqB": 3649969, "Freq": 0, "Mode": 0,
+               "Split": 0, "Vfo": vfo_value, "Tx": 0}
+        b._prop = lambda name: raw[name]
+        b._debug_raw = lambda raw: None
+        b.poll(False, False)
+        return [e for e in b.read() if e[0] == "rxvfo"]
+
+    def test_rx_vfo_from_omnirig(self):
+        b = rrxp.OmniRigBackend
+        self.assertEqual(self._poll(b.PM_VFOBA), [("rxvfo", "B")])
+        self.assertEqual(self._poll(b.PM_VFOBB), [("rxvfo", "B")])
+        self.assertEqual(self._poll(b.PM_VFOAB), [("rxvfo", "A")])
+        self.assertEqual(self._poll(b.PM_VFOB), [("rxvfo", "B")])
+        self.assertEqual(self._poll(0), [])
+
+    def test_vfo_payload_reports_rx(self):
+        old = rrxp.RX_VFO_RIG
+        try:
+            rrxp.set_rx_vfo(None)
+            self.assertFalse(rrxp.vfo_payload()["rx_known"])
+            rrxp.set_rx_vfo("B")
+            p = rrxp.vfo_payload()
+            self.assertEqual((p["rx_vfo"], p["rx_known"]), ("B", True))
+        finally:
+            rrxp.set_rx_vfo(old)
+
+
 if __name__ == "__main__":
     unittest.main()

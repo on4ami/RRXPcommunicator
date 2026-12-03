@@ -1,5 +1,14 @@
 RRXP communicator - change log
 ==============================
+1.4.6  2026-12-03
+- Dashboard Rig card: RX and TX badges on the VFO they are assigned to.
+  The receive VFO now comes from the rig (OmniRig Vfo = VfoAA/AB/BA/BB, e.g.
+  FR;FT; in the FTDX-9000 rig file), so with RX on VFO B the RX badge is on
+  VFO B. /vfos reports rx_vfo and rx_known.
+- each VFO box shows its mode; the receive VFO's mode is highlighted, the
+  other VFO shows the last mode seen while it was receiving (dimmed). The
+  Mode row shows which VFO the mode buttons change.
+
 1.4.5  2026-12-03
 - in-app update: the restarted rrxp_gui.exe failed with "Failed to load
   Python DLL ...\_MEIxxxx\python313.dll". The update helper inherited the

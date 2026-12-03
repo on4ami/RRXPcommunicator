@@ -101,6 +101,7 @@ _seq = 0
 ACTIVE_VFO = "A"
 # TX VFO as reported by the rig ("A"/"B"), None = unknown (1.1.18)
 TX_VFO_RIG = None
+RX_VFO_RIG = None        # receive VFO reported by the rig (1.4.6), None = unknown
 
 # Mode mapping (1.1.20). Some rigs / rig definitions report or expect a mode
 # wrongly (e.g. CW and CW-R swapped). [modemap]:
@@ -289,6 +290,13 @@ def set_tx_vfo(vfo) -> None:
         LOG.info("rig TX VFO = %s%s", vfo, " (split)" if vfo != ACTIVE_VFO else "")
 
 
+def set_rx_vfo(vfo) -> None:
+    global RX_VFO_RIG
+    if vfo != RX_VFO_RIG:
+        RX_VFO_RIG = vfo
+        LOG.info("rig RX VFO = %s", vfo)
+
+
 def vfo_payload() -> dict:
     st = get_state()
     act, other = st.get("freq_khz"), st.get("freq_b_khz")
@@ -296,7 +304,8 @@ def vfo_payload() -> dict:
             "a_khz": act if ACTIVE_VFO == "A" else other,
             "b_khz": other if ACTIVE_VFO == "A" else act,
             "secondary_khz": other, "mode": st.get("mode"),
-            "tx_vfo": TX_VFO_RIG or ACTIVE_VFO, "tx_known": TX_VFO_RIG is not None}
+            "tx_vfo": TX_VFO_RIG or ACTIVE_VFO, "tx_known": TX_VFO_RIG is not None,
+            "rx_vfo": RX_VFO_RIG or ACTIVE_VFO, "rx_known": RX_VFO_RIG is not None}
 
 
 def freq2_payload() -> dict:
@@ -1067,6 +1076,7 @@ class OmniRigBackend:
     PM_AM, PM_FM = 0x20000000, 0x40000000
     ST_ONLINE = 4
     PM_VFOAA, PM_VFOAB, PM_VFOBA, PM_VFOBB = 0x80, 0x100, 0x200, 0x400
+    PM_VFOA, PM_VFOB = 0x800, 0x1000
     PM_SPLITON, PM_SPLITOFF = 0x8000, 0x10000
 
     def __init__(self, sec):
@@ -1184,6 +1194,10 @@ class OmniRigBackend:
             self._bad_modes = getattr(self, "_bad_modes", set()) | {raw["Mode"]}
             LOG.warning("omnirig: unknown Mode value 0x%08X (%s) - not used",
                         raw["Mode"], self._pm_name(raw["Mode"]))
+        rx = {self.PM_VFOAA: "A", self.PM_VFOAB: "A", self.PM_VFOBA: "B", self.PM_VFOBB: "B",
+              self.PM_VFOA: "A", self.PM_VFOB: "B"}.get(raw["Vfo"])
+        if rx:
+            self._pending.append(("rxvfo", rx))
         self._poll_tx(raw)
 
     def read(self):
@@ -2034,6 +2048,9 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
         for ev in evs:
             if ev[0] == "txvfo":
                 set_tx_vfo(ev[1])
+                continue
+            if ev[0] == "rxvfo":
+                set_rx_vfo(ev[1])
                 continue
             if ev[0] == "mode":
                 raw_mode = ev[1]

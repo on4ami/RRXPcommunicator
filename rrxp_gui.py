@@ -1832,7 +1832,8 @@ class Api:
                     with urllib.request.urlopen(base + "/vfos", timeout=0.6) as r:
                         v = json.loads(r.read().decode())
                     st.update(vfo_a_khz=v.get("a_khz"), vfo_b_khz=v.get("b_khz"),
-                              vfo_tx=v.get("tx_vfo"), tx_known=v.get("tx_known"))
+                              vfo_tx=v.get("tx_vfo"), tx_known=v.get("tx_known"),
+                              vfo_rx=v.get("rx_vfo"), rx_known=v.get("rx_known"))
                 except Exception:
                     pass
                 if ev and ev != __version__ and self._warned_version != ev:

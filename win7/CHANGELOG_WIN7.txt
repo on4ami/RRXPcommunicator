@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.6-win7.1  2026-12-03
+- same as the normal 1.4.6: RX/TX badges and mode per VFO on the dashboard
+
 1.4.4-win7.1  2026-12-03
 - same as the normal 1.4.4: tidier dashboard
 

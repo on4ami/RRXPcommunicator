@@ -67,6 +67,11 @@ pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:
 .vbox.tx .freq{color:var(--txc,#c62828)}
 .ttag{display:none;background:var(--txc,#c62828);color:#fff;border-radius:8px;padding:0 6px;font-size:10px;margin-left:4px}
 .vbox.tx .ttag{display:inline-block}
+.vl{display:flex;align-items:center;gap:4px}.vl .atag,.vl .ttag,.vl .rtag{margin-left:0}
+.rtag{display:none;background:#1F6FB2;color:#fff;border-radius:8px;padding:0 6px;font-size:10px}
+.vbox.rx .rtag{display:inline-block}
+.vmode{margin-left:auto;font-size:14px;font-weight:700;padding:1px 10px;border-radius:6px;background:#E3E9F1;color:var(--txt);letter-spacing:.5px}
+.vbox.rx .vmode{background:#1F6FB2;color:#fff}.vmode.old{opacity:.55;font-weight:600}
 .grow{flex:1}
 .dash-engine{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.dash-engine label{margin-left:10px}
 h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;font-weight:600;color:var(--txt)}
@@ -111,10 +116,10 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
   </div>
   <div class="row">
     <div class="card" style="flex:2">
-      <h3 class="hrow">Rig <span class="grow"></span><span class="pill" id="mode">-</span><span class="pill" id="vfo">VFO -</span><span class="pill" id="backend">backend -</span></h3>
+      <h3 class="hrow">Rig <span class="grow"></span><span class="pill" id="vfo">VFO -</span><span class="pill" id="backend">backend -</span></h3>
       <div class="vfos">
-        <div class="vbox" id="vboxA" onclick="vfo('A')" title="click = make VFO A active"><div class="vl">VFO A<span class="atag">ACTIVE</span><span class="ttag">TX</span></div><div class="freq" id="freq">--.---.---</div></div>
-        <div class="vbox" id="vboxB" onclick="vfo('B')" title="click = make VFO B active"><div class="vl">VFO B<span class="atag">ACTIVE</span><span class="ttag">TX</span></div><div class="freq" id="freqB">--.---.---</div></div>
+        <div class="vbox" id="vboxA" onclick="vfo('A')" title="click = make VFO A active"><div class="vl">VFO A<span class="rtag">RX</span><span class="ttag">TX</span><span class="atag">ACTIVE</span><span class="vmode" id="modeA">-</span></div><div class="freq" id="freq">--.---.---</div></div>
+        <div class="vbox" id="vboxB" onclick="vfo('B')" title="click = make VFO B active"><div class="vl">VFO B<span class="rtag">RX</span><span class="ttag">TX</span><span class="atag">ACTIVE</span><span class="vmode" id="modeB">-</span></div><div class="freq" id="freqB">--.---.---</div></div>
       </div>
       <div class="ctl">
         <span class="lbl">Tune</span>
@@ -123,7 +128,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
           <button class="btn" onclick="qsy()">Tune</button>
           <span class="small" style="margin-left:10px">Active VFO</span><button class="btn sec" onclick="vfo('A')">A</button><button class="btn sec" onclick="vfo('B')">B</button>
         </div>
-        <span class="lbl">Mode</span>
+        <span class="lbl">Mode<br><span id="modeFor" style="font-weight:400">VFO -</span></span>
         <div class="modes">
           <button class="btn sec" onclick="mode('lsb')">LSB</button><button class="btn sec" onclick="mode('usb')">USB</button>
           <button class="btn sec" onclick="mode('cw')">CW</button><button class="btn sec" onclick="mode('cw-r')">CW-R</button><button class="btn sec" onclick="mode('am')">AM</button>
@@ -361,7 +366,14 @@ function updVfos(s){const act=(s.vfo||'A').toUpperCase();
   const set=(s.tx_vfo_set||'AUTO').toUpperCase(),tx=(set==='A'||set==='B')?set:((s.vfo_tx||act).toUpperCase());
   document.documentElement.style.setProperty('--txc',s.tx_color||'#c62828');
   $('vboxA').classList.toggle('tx',tx==='A');$('vboxB').classList.toggle('tx',tx==='B');
-  $('vboxA').title=$('vboxB').title='TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
+  const rx=(s.vfo_rx||act).toUpperCase(),m=(s.mode||'').toUpperCase();
+  if(m)vfoModes[rx]=m;
+  for(const v of ['A','B']){const b=$('vbox'+v),e=$('mode'+v);b.classList.toggle('rx',rx===v);
+    e.textContent=vfoModes[v]||'-';e.classList.toggle('old',rx!==v);
+    e.title=rx===v?'mode of the receive VFO (from the rig)':'last mode seen while VFO '+v+' was the receive VFO';}
+  $('modeFor').textContent='VFO '+rx;
+  $('vboxA').title=$('vboxB').title='RX VFO: '+rx+(s.rx_known?' (from the rig)':' (= active VFO)')+' / TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
+const vfoModes={};
 async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
 async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
 const BANDS=[['160',1840],['80',3650],['60',5357],['40',7066],['30',10120],['20',14200],['17',18120],['15',21200],['12',24940],['10',28500]];
@@ -383,7 +395,7 @@ async function status(){
   const st=s.running?(s.online?['running','ok']:['starting...','warn']):['stopped','bad'];
   for(const id of ['state','navstate']){$(id).textContent=st[0];$(id).className='pill '+st[1];}
   $('bStart').disabled=s.running;$('bStop').disabled=!s.running;
-  updVfos(s);$('mode').textContent=(s.mode||'-').toUpperCase();
+  updVfos(s);
   $('vfo').textContent='VFO '+(s.vfo||'-');$('backend').textContent='backend '+(s.backend||'-');
   const p=s.ports;$('svc').innerHTML=[['Browser script / API',p.http,s.online],['rigctld (WSJT-X, fldigi)',p.rigctld,s.online],['CAT WebSocket /proxy + /spots',p.ws,s.online],['N1MM+ RadioInfo UDP',p.n1mm,s.online&&s.n1mm_enabled]]
     .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><span class="pill ${r[2]?'ok':''}">${r[2]?'up':'-'}</span></td></tr>`).join('');
