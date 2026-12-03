@@ -39,5 +39,28 @@ class UpdaterEnvironmentTests(unittest.TestCase):
         self.assertLess(reset, script.index("Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe')"))
 
 
+class UpdaterOneClickTests(unittest.TestCase):
+    """1.4.7: one click installs and restarts; the old GUI cannot block the update."""
+
+    def test_download_installs_automatically(self):
+        self.assertIn("def download_update(self, auto_install=True):", SRC)
+        self.assertIn("result = self.apply_update()", SRC)
+
+    def test_old_gui_always_exits(self):
+        self.assertIn("os._exit(0)", SRC)
+        self.assertIn("target=self._exit_for_update", SRC)
+
+    def test_applier_waits_for_old_processes(self):
+        script = SRC.split('_UPDATE_APPLIER = r"""', 1)[1].split('"""', 1)[0]
+        start = script.index("Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe')")
+        self.assertLess(script.index("Wait-Process -Id $ParentPid -Timeout"), start)
+        self.assertLess(script.index("msedgewebview2.exe"), start)
+
+    def test_no_confirm_dialogs_for_update(self):
+        html = (Path(__file__).resolve().parent.parent / "rrxp_gui.html").read_text(encoding="utf-8-sig")
+        body = html.split("async function downloadUpdate()", 1)[1].split("async function chooseConsoleUpdatePath", 1)[0]
+        self.assertNotIn("confirm(", body)
+
+
 if __name__ == "__main__":
     unittest.main()

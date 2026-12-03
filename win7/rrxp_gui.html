@@ -56,11 +56,14 @@ pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:
 .srcrow .i{color:var(--mut);font-size:12px;flex:1}.srcrow .e{color:var(--bad)}
 .vfos{display:flex;gap:12px;margin-bottom:4px}
 .vbox{flex:1;border:2px solid #E3E9F1;border-radius:8px;padding:4px 10px;cursor:pointer}
-.vbox.act{border-color:var(--ok);background:#F3FAF0}.vbox .freq{font-size:34px}
+/* frame = rig state (1.4.7): green = RX VFO, red = TX VFO, both = green frame + red outer ring */
+.vbox .freq{font-size:34px}
+.vbox.rx{border-color:var(--ok);background:#F3FAF0;box-shadow:0 0 0 1px var(--ok) inset}
 .vl{font-size:12px;color:var(--mut);font-weight:600}
 .atag{display:none;background:var(--ok);color:#fff;border-radius:8px;padding:0 6px;font-size:10px;margin-left:4px}
 .vbox.act .atag{display:inline-block}
-.vbox.tx{border-color:var(--txc,#c62828)!important;box-shadow:0 0 0 2px var(--txc,#c62828) inset}
+.vbox.tx{border-color:var(--txc,#c62828);box-shadow:0 0 0 1px var(--txc,#c62828) inset}
+.vbox.rx.tx{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset,0 0 0 2px #fff,0 0 0 5px var(--txc,#c62828)}
 .vbox.tx .freq{color:var(--txc,#c62828)}
 .ttag{display:none;background:var(--txc,#c62828);color:#fff;border-radius:8px;padding:0 6px;font-size:10px;margin-left:4px}
 .vbox.tx .ttag{display:inline-block}

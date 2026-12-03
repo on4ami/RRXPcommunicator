@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.7-win7.1  2026-12-03
+- same as the normal 1.4.7: green frame = RX VFO, red frame = TX VFO
+  (the win7 edition has no in-app updater)
+
 1.4.6-win7.1  2026-12-03
 - same as the normal 1.4.6: RX/TX badges and mode per VFO on the dashboard
 

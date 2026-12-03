@@ -87,8 +87,27 @@ function Replace-ManagedPath([string]$Source, [string]$Destination) {
     })
 }
 
+function Wait-Gone([scriptblock]$Find, [int]$Seconds) {
+    # wait until no process matches, then force-close what is left (1.4.7)
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        if (-not @(& $Find)) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    foreach ($p in @(& $Find)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+}
+
 try {
-    Wait-Process -Id $ParentPid -ErrorAction SilentlyContinue
+    Wait-Process -Id $ParentPid -Timeout 20 -ErrorAction SilentlyContinue
+    Stop-Process -Id $ParentPid -Force -ErrorAction SilentlyContinue
+    # the onefile launcher, the engine (rrxp_gui.exe --engine) and browser windows of the
+    # old GUI must be gone too, or the new GUI hangs on the shared WebView2 profile
+    $guiExe = [IO.Path]::GetFullPath((Join-Path $GuiTarget 'rrxp_gui.exe'))
+    Wait-Gone { Get-CimInstance Win32_Process -Filter "Name='rrxp_gui.exe'" |
+        Where-Object { $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -ieq $guiExe } } 15
+    Wait-Gone { Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine -like '*RRXP communicator*webview*' } } 15
     if ($ConsoleTarget) {
         $consoleExe = Join-Path $ConsoleTarget 'rrxp_communicator.exe'
         do {
@@ -1600,7 +1619,7 @@ class Api:
         if not required.issubset(seen):
             raise ValueError("The release archive is missing one or more program executables.")
 
-    def download_update(self):
+    def download_update(self, auto_install=True):
         if not self._update_available or not self._update_asset:
             return {"ok": False, "msg": "No verified update is available for automatic installation."}
         if not getattr(sys, "frozen", False):
@@ -1611,6 +1630,7 @@ class Api:
             self._update_state = "downloading"
             self._update_progress = 0
             self._update_message = "Downloading and verifying the official release..."
+        self._update_auto = bool(auto_install)
         threading.Thread(target=self._download_update, name="release-download", daemon=True).start()
         return {"ok": True, "msg": "Update download started."}
 
@@ -1650,6 +1670,13 @@ class Api:
             self._update_state = "ready"
             self._update_message = "Download verified. Install and restart when ready."
             self.engine.add(f"[gui] release {self._latest_version} downloaded and verified")
+            if getattr(self, "_update_auto", False):
+                # one click = download, verify, install and restart (1.4.7)
+                result = self.apply_update()
+                if not result.get("ok"):
+                    self._update_message = result.get("msg", "Installation could not start.")
+                    self.engine.add(f"[gui] automatic installation not started: {self._update_message}")
+                return
         except (OSError, ValueError, EOFError, http.client.HTTPException,
                 zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError,
                 NotImplementedError, zlib.error) as exc:
@@ -1731,7 +1758,19 @@ class Api:
             self._update_state = "ready"
             self._update_message = f"Could not close the GUI for installation: {exc}"
             return {"ok": False, "msg": self._update_message}
+        # The helper waits for this process. If anything keeps it alive after the
+        # window closes (engine, timers, browser windows) the update would hang:
+        # stop the engine and leave for sure after a few seconds (1.4.7).
+        threading.Thread(target=self._exit_for_update, name="update-exit", daemon=True).start()
         return {"ok": True, "msg": "Update installer started."}
+
+    def _exit_for_update(self):
+        try:
+            self.engine.stop(timeout=5.0)
+        except Exception:
+            pass
+        time.sleep(4.0)
+        os._exit(0)
 
     # ---- map tiles -----------------------------------------------------------
     def tile_base(self):

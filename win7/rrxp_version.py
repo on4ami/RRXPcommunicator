@@ -5,6 +5,6 @@ Bump __version__ for every release and add an entry to CHANGELOG.txt.
   MINOR  new feature (backend, option, endpoint)
   PATCH  bug fix
 """
-__version__ = "1.4.6-win7.1"
+__version__ = "1.4.7-win7.1"
 EDITION = "Windows 7 (Python 3.8)"
 VERSION_DATE = "2026-12-03"

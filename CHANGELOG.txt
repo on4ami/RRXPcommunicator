@@ -1,5 +1,15 @@
 RRXP communicator - change log
 ==============================
+1.4.7  2026-12-03
+- Rig card frames follow the rig: green frame = RX VFO, red frame = TX VFO.
+  RX and TX on the same VFO = green frame with a red outer ring. Before, the
+  green frame followed the ACTIVE VFO, so an RX VFO B had no frame.
+- in-app update in one click: "Download and install" downloads, checks the
+  SHA-256, installs and restarts without further questions.
+- update restart no longer hangs: the old GUI stops its engine and exits for
+  sure, and the update helper waits for (and if needed closes) the old GUI,
+  its engine and its WebView2 browser processes before starting the new GUI.
+
 1.4.6  2026-12-03
 - Dashboard Rig card: RX and TX badges on the VFO they are assigned to.
   The receive VFO now comes from the rig (OmniRig Vfo = VfoAA/AB/BA/BB, e.g.
