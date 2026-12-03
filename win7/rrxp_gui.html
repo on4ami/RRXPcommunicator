@@ -64,6 +64,12 @@ pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:
 .vbox.tx .freq{color:var(--txc,#c62828)}
 .ttag{display:none;background:var(--txc,#c62828);color:#fff;border-radius:8px;padding:0 6px;font-size:10px;margin-left:4px}
 .vbox.tx .ttag{display:inline-block}
+.grow{flex:1}
+.dash-engine{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.dash-engine label{margin-left:10px}
+h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;font-weight:600;color:var(--txt)}
+.ctl{display:grid;grid-template-columns:52px 1fr;gap:8px 10px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F5}
+.ctl .lbl{font-size:12px;color:var(--mut);font-weight:600}.ctl .btn{margin:0 2px 0 0}
+#bands .btn{min-width:52px}
 </style></head>
 <body>
 <nav>
@@ -81,55 +87,37 @@ pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:
 <main>
 <section id="dash" class="act">
   <h2>Dashboard</h2>
-  <div class="card">
+  <div class="card dash-engine">
     <button class="btn green" id="bStart" onclick="eng('start')">&#9654; Start</button>
     <button class="btn red" id="bStop" onclick="eng('stop')">&#9632; Stop</button>
     <button class="btn sec" onclick="eng('restart')">&#8635; Restart</button>
-    <label style="margin-left:14px"><input type="checkbox" id="dbg"> debug logging</label>
-    <span style="float:right" id="state" class="pill">stopped</span>
-  </div>
-  <div class="card">
-    <h3>&#128264; Audio output (sound card)</h3>
-    <div style="display:flex;gap:8px;align-items:center">
-        <span class="small" style="width:120px">Main windows</span>
-        <select class="aout" data-which="main" style="flex:1"></select>
-        <button class="btn sec" onclick="loadAudio()">Refresh</button>
-        <button class="btn sec" onclick="testAudio(this)">Test tone</button>
-        <button class="btn" onclick="setAudio(this)">Apply</button>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:6px" title="windows opened with 2nd / 2nd VFO (title RRXP [2nd VFO])">
-        <span class="small" style="width:120px">2nd VFO windows</span>
-        <select class="aout" data-which="second" style="flex:1"></select>
-        <button class="btn sec" style="visibility:hidden">Refresh</button>
-        <button class="btn sec" onclick="testAudio(this)">Test tone</button>
-        <button class="btn" onclick="setAudio(this)">Apply</button>
-      </div>
-    <div class="small aoutinfo" style="margin-top:6px">SDR audio of all built-in browser windows goes to this device (live switch).</div>
+    <label class="small"><input type="checkbox" id="dbg"> debug logging</label>
+    <span class="grow"></span>
+    <span class="small">Engine</span> <span id="state" class="pill">stopped</span>
   </div>
   <div class="row">
     <div class="card" style="flex:2">
-      <h3>Rig</h3>
+      <h3 class="hrow">Rig <span class="grow"></span><span class="pill" id="mode">-</span><span class="pill" id="vfo">VFO -</span><span class="pill" id="backend">backend -</span></h3>
       <div class="vfos">
         <div class="vbox" id="vboxA" onclick="vfo('A')" title="click = make VFO A active"><div class="vl">VFO A<span class="atag">ACTIVE</span><span class="ttag">TX</span></div><div class="freq" id="freq">--.---.---</div></div>
         <div class="vbox" id="vboxB" onclick="vfo('B')" title="click = make VFO B active"><div class="vl">VFO B<span class="atag">ACTIVE</span><span class="ttag">TX</span></div><div class="freq" id="freqB">--.---.---</div></div>
       </div>
-      <div class="small" style="margin:4px 0 8px">2nd VFO (<span id="vlabel2">B</span>):
-        <input type="text" id="qsyB" placeholder="kHz" style="width:110px" onkeydown="if(event.key==='Enter')qsyB()">
-        <button class="btn sec sm" onclick="qsyB()">Tune 2nd</button></div>
-      <div class="small" id="open2"></div>
-      <div style="margin:6px 0 12px"><span class="pill" id="mode">-</span> <span class="pill" id="vfo">VFO -</span>
-        <span class="pill" id="backend">backend -</span></div>
-      <div class="modes">
-        <button class="btn sec" onclick="mode('lsb')">LSB</button><button class="btn sec" onclick="mode('usb')">USB</button>
-        <button class="btn sec" onclick="mode('cw')">CW</button><button class="btn sec" onclick="mode('cw-r')">CW-R</button><button class="btn sec" onclick="mode('am')">AM</button>
-        <button class="btn sec" onclick="mode('fm')">FM</button>
+      <div class="ctl">
+        <span class="lbl">Tune</span>
+        <div class="inl">
+          <input type="text" id="qsy" placeholder="kHz, e.g. 7066" style="width:160px" onkeydown="if(event.key==='Enter')qsy()">
+          <button class="btn" onclick="qsy()">Tune</button>
+          <span class="small" style="margin-left:10px">Active VFO</span><button class="btn sec" onclick="vfo('A')">A</button><button class="btn sec" onclick="vfo('B')">B</button>
+        </div>
+        <span class="lbl">Mode</span>
+        <div class="modes">
+          <button class="btn sec" onclick="mode('lsb')">LSB</button><button class="btn sec" onclick="mode('usb')">USB</button>
+          <button class="btn sec" onclick="mode('cw')">CW</button><button class="btn sec" onclick="mode('cw-r')">CW-R</button><button class="btn sec" onclick="mode('am')">AM</button>
+          <button class="btn sec" onclick="mode('fm')">FM</button>
+        </div>
+        <span class="lbl">Band</span>
+        <div id="bands"></div>
       </div>
-      <div style="margin-top:10px">
-        <input type="text" id="qsy" placeholder="kHz, e.g. 7066" style="width:160px" onkeydown="if(event.key==='Enter')qsy()">
-        <button class="btn" onclick="qsy()">Tune</button>
-        <span class="small">VFO</span> <button class="btn sec" onclick="vfo('A')">A</button><button class="btn sec" onclick="vfo('B')">B</button>
-      </div>
-      <div style="margin-top:10px" class="small">Bands: <span id="bands"></span></div>
     </div>
     <div class="card">
       <h3>Services</h3>
@@ -137,7 +125,11 @@ pre{background:#F2F4F7;padding:10px;border-radius:6px;max-height:420px;overflow:
       <div class="small" style="margin-top:8px" id="uptime"></div>
     </div>
   </div>
-  <div class="card"><h3>Quick open</h3><div id="quick"></div></div>
+  <div class="card">
+    <h3>Quick open</h3>
+    <div id="quick"></div>
+    <div class="small" id="open2" style="margin-top:8px"></div>
+  </div>
 </section>
 
 <section id="spotpage">
@@ -351,12 +343,11 @@ async function mode(m){const r=await API.set_mode(m);if(!r.ok)toast(r.msg);}
 function updVfos(s){const act=(s.vfo||'A').toUpperCase();
   let a=s.vfo_a_khz,b=s.vfo_b_khz;if(a===undefined&&b===undefined){a=act==='A'?s.freq_khz:null;b=act==='B'?s.freq_khz:null;}
   $('freq').textContent=fmtFreq(a);$('freqB').textContent=fmtFreq(b);
-  $('vboxA').classList.toggle('act',act==='A');$('vboxB').classList.toggle('act',act==='B');$('vlabel2').textContent=act==='A'?'B':'A';
+  $('vboxA').classList.toggle('act',act==='A');$('vboxB').classList.toggle('act',act==='B');
   const set=(s.tx_vfo_set||'AUTO').toUpperCase(),tx=(set==='A'||set==='B')?set:((s.vfo_tx||act).toUpperCase());
   document.documentElement.style.setProperty('--txc',s.tx_color||'#c62828');
   $('vboxA').classList.toggle('tx',tx==='A');$('vboxB').classList.toggle('tx',tx==='B');
   $('vboxA').title=$('vboxB').title='TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
-async function qsyB(){const r=await API.set_frequency2($('qsyB').value);if(!r.ok)toast(r.msg);}
 async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
 async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
 const BANDS=[['160',1840],['80',3650],['60',5357],['40',7066],['30',10120],['20',14200],['17',18120],['15',21200],['12',24940],['10',28500]];
