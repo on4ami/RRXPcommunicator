@@ -127,7 +127,7 @@ Copy-Item "dist\rrxp_communicator.exe", "rrxp_communicator.ico" $rel
 Copy-Item "rrxp_communicator.default.ini" (Join-Path $rel "rrxp_communicator.default.ini")
 if (-not $NoGui) { Copy-Item "dist\rrxp_gui.exe" $rel }
 foreach ($f in @("install_win7.bat", "make_shortcut.vbs", "README_WIN7.txt", "CHANGELOG_WIN7.txt",
-                 "..\README.md", "..\README.txt", "..\README_GUI.txt", "..\README_HRD_IP.txt", "..\CHANGELOG.txt", "..\RELEASE_NOTES_1.4.11.md")) {
+                 "..\README.md", "..\README.txt", "..\README_GUI.txt", "..\README_HRD_IP.txt", "..\CHANGELOG.txt", "..\RELEASE_NOTES_1.4.12.md")) {
     if (Test-Path $f) { Copy-Item $f $rel }
 }
 if (Test-Path "userscripts") { Copy-Item -Recurse "userscripts" $rel }

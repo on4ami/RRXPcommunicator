@@ -1,5 +1,15 @@
 RRXP communicator - change log
 ==============================
+1.4.12  2026-12-03
+- Browser sync script 6.5: on a slow SDR page (KiwiSDR still connecting,
+  frequency field "NaN") the first rig frequency was lost. The rig frequency
+  is now written again every 1.5 s, as soon as the SDR dial is readable, until
+  the SDR shows it (gives up after 6 tries or 60 s). SDR -> rig starts only
+  then. A frequency that is not a number is never sent to the rig.
+- An SDR that cannot follow the rig (frequency out of its range) no longer
+  sends its own dial back to the rig: only a dial that really moved counts as
+  a manual tune.
+
 1.4.11  2026-12-03
 - Browser sync script 6.4 (rrxp_sdr_sync.user.js): rig first. When an SDR
   page opens, the rig frequency and mode are applied to the SDR first; SDR ->

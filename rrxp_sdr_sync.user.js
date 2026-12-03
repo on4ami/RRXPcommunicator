@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RRXP communicator - WebSDR / KiwiSDR / Web-888 / OpenWebRX / UberSDR sync
 // @namespace    rrxp-communicator
-// @version      6.4
+// @version      6.5
 // @description  Two-way frequency and mode sync between RRXP communicator and WebSDR, KiwiSDR, Web-888, OpenWebRX and UberSDR pages.
 // @include      /^https?:\/\/[^\/]+:80[0-9][0-9]\//
 // @include      /^https?:\/\/[^\/]+:8[0-9][0-9][0-9]\//
@@ -42,12 +42,16 @@
     const DETECT_INTERVAL_MS = 1000;
     const DETECT_TIMEOUT_MS = 60000;
     const FREQ_TOL_KHZ = 0.02;
-    // Rig first (6.4): at page start the rig frequency is applied to the SDR first.
-    // SDR -> rig starts RIG_FIRST_SETTLE_MS after the first rig answer (or after
-    // RIG_FIRST_MAX_MS without one); the SDR dial at that moment is the baseline, so the
-    // page's own start or default frequency is never sent to the rig.
+    // Rig first (6.4, 6.5): at page start the rig frequency is applied to the SDR first.
+    // A slow page (KiwiSDR still connecting, dial "NaN") loses an early tune, so the rig
+    // frequency is written again every RIG_FIRST_RETRY_MS once the SDR dial is readable,
+    // until the SDR shows it for RIG_FIRST_SETTLE_MS. Then SDR -> rig starts with the dial
+    // as baseline. Gives up after RIG_FIRST_TRIES writes without success (frequency the SDR
+    // cannot receive) or RIG_FIRST_MAX_MS. The page's own start frequency is never sent.
     const RIG_FIRST_SETTLE_MS = 1500;
-    const RIG_FIRST_MAX_MS = 5000;
+    const RIG_FIRST_RETRY_MS = 1500;
+    const RIG_FIRST_TRIES = 6;
+    const RIG_FIRST_MAX_MS = 60000;
 
     const READ_VFO_CYCLE = ['current', 'A', 'B'];
     const WRITE_VFO_CYCLE = ['A', 'B'];
@@ -65,7 +69,8 @@
     let manualHoldUntil = 0;
     let pendingSend = null, sendTimer = null, lastSendTs = 0;
     let warnedNoConn = false;
-    let rigFirst = false, syncStartTs = 0, rigSeenTs = 0;
+    let sdrPrevFreq = null, sdrPrevMode = null;   // previous dial reading (6.5)
+    let rigFirst = false, syncStartTs = 0, rigSeenTs = 0, rigOkTs = 0, rigPushTs = 0, rigPushes = 0;
     const warned = {};
 
     function log(...args) { console.log(SECOND ? '[RRXP-Sync 2nd VFO]' : '[RRXP-Sync]', ...args); }
@@ -404,13 +409,15 @@
     // RIG -> SDR
     // -----------------------------------------------------------------
     function applyTune(freqKhz, mode) {
-        if (!enabled || !A) return;
+        if (!enabled || !A || !okNum(freqKhz)) return;
         if (Date.now() < manualHoldUntil) return;
         lastRigFreq = freqKhz; lastRigMode = mode;
-        if (rigFirst && !rigSeenTs) {
-            rigSeenTs = Date.now();
-            log('rig first: tuning', A.name, 'to', freqKhz, 'kHz', mode, '- SDR -> rig follows in', RIG_FIRST_SETTLE_MS / 1000, 's');
-            lastSetFreq = lastSetMode = null;          // always write the first rig frequency
+        if (rigFirst) {                                // watchSdr() tunes the SDR until it is there
+            if (!rigSeenTs) {
+                rigSeenTs = Date.now();
+                log('rig first: tuning', A.name, 'to', freqKhz, 'kHz', mode, '(repeated until the SDR shows it)');
+            }
+            return;
         }
         if (lastSetFreq != null && Math.abs(freqKhz - lastSetFreq) < 0.0005
             && normMode(mode) === normMode(lastSetMode)) return;
@@ -424,6 +431,7 @@
     // SDR -> RIG (throttled, trailing edge)
     // -----------------------------------------------------------------
     function sendToRig(freqKhz, mode) {
+        if (!okNum(freqKhz)) { warnOnce('nan-send', 'not sent to rig: no valid SDR frequency (' + freqKhz + ')'); return; }
         pendingSend = SECOND ? { freq_khz: freqKhz } : { freq_khz: freqKhz, mode: mode };
         if (sendTimer !== null) return;
         const wait = Math.max(0, SEND_THROTTLE_MS - (Date.now() - lastSendTs));
@@ -449,20 +457,38 @@
         const s = getSdrState();
         if (rigFirst) {
             const now = Date.now();
-            if (rigSeenTs && now - rigSeenTs < RIG_FIRST_SETTLE_MS) {
-                // the page may still reset its dial after loading: keep it on the rig
-                if (s.freq != null && lastRigFreq != null && !nearlyEqual(s.freq, lastRigFreq)) {
-                    try { A.write(lastRigFreq, lastRigMode); } catch (e) { /* ignore */ }
+            let done = now - syncStartTs >= RIG_FIRST_MAX_MS, why = 'timeout';
+            if (!done && lastRigFreq != null && s.freq != null) {     // dial readable = page ready
+                if (nearlyEqual(s.freq, lastRigFreq)) {
+                    if (!rigOkTs) rigOkTs = now;
+                    if (now - rigOkTs >= RIG_FIRST_SETTLE_MS) { done = true; why = 'SDR on the rig frequency'; }
+                } else {
+                    rigOkTs = 0;
+                    if (rigPushes >= RIG_FIRST_TRIES) { done = true; why = 'SDR did not take ' + lastRigFreq + ' kHz'; }
+                    else if (now - rigPushTs >= RIG_FIRST_RETRY_MS) {
+                        rigPushTs = now; rigPushes++;
+                        try {
+                            A.write(lastRigFreq, lastRigMode);
+                            lastSetFreq = lastRigFreq; lastSetMode = lastRigMode;
+                        } catch (e) { log('error tuning', A.name + ':', e); }
+                    }
                 }
-                return;
             }
-            if (!rigSeenTs && now - syncStartTs < RIG_FIRST_MAX_MS) return;
+            if (!done) return;
             rigFirst = false;
             lastSetFreq = s.freq; lastSetMode = s.mode;    // baseline: not a manual tune
-            log('SDR -> rig active', rigSeenTs ? '' : '(no rig answer yet)', '- dial', s.freq, 'kHz', s.mode || '');
+            sdrPrevFreq = s.freq; sdrPrevMode = s.mode;
+            log('SDR -> rig active (' + why + ') - dial', s.freq, 'kHz', s.mode || '');
             return;
         }
         if (s.freq == null) return;
+        // only a dial that really moved is a manual tune: an SDR that cannot follow the rig
+        // (frequency out of its range) keeps its dial and must not be sent back to the rig
+        const moved = sdrPrevFreq != null && (!nearlyEqual(s.freq, sdrPrevFreq)
+            || (s.mode != null && normMode(s.mode) !== normMode(sdrPrevMode)));
+        sdrPrevFreq = s.freq; sdrPrevMode = s.mode;
+        if (lastSetFreq == null) { lastSetFreq = s.freq; lastSetMode = s.mode; return; }   // first readable dial: baseline
+        if (!moved) return;
         // mode unknown on this page: only the frequency counts
         const modeChanged = s.mode != null && normMode(s.mode) !== normMode(lastSetMode);
         if (nearlyEqual(s.freq, lastSetFreq) && !modeChanged) return;
@@ -496,7 +522,7 @@
         const s = getSdrState();
         log('SDR self-test (' + A.name + ') -> freq:', s.freq, 'kHz  mode:', s.mode, s.freq == null ? '(!! could not read dial)' : '(OK)');
         lastSetFreq = s.freq; lastSetMode = s.mode;   // page start state is not a manual tune
-        rigFirst = true; syncStartTs = Date.now(); rigSeenTs = 0;
+        rigFirst = true; syncStartTs = Date.now(); rigSeenTs = rigOkTs = rigPushTs = rigPushes = 0;
         fetchConfigFromBridge();
         if (rigPollTimer === null) { pollRig(); rigPollTimer = setInterval(pollRig, RIG_POLL_MS); }
         if (sdrWatchTimer === null) sdrWatchTimer = setInterval(watchSdr, SDR_WATCH_MS);
