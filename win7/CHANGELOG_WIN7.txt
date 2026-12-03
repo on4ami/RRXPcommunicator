@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.14-win7.1  2026-12-03
+- no changes for Windows 7 (1.4.14 only changes the in-app update check, which the Windows 7 edition does not have)
+
 1.4.13-win7.1  2026-12-03
 - Browser-script install page starts the engine first when it is not running
 

@@ -1,5 +1,11 @@
 RRXP communicator - change log
 ==============================
+1.4.14  2026-12-03
+- Update check: a check that fails at start (no internet yet, GitHub busy or
+  rate limit) is retried every 2 minutes (hourly after an hour). Before, one
+  failed check meant no update offer until the GUI was restarted.
+- Tools & help: "Check for updates" button with the result of the last check.
+
 1.4.13  2026-12-03
 - After an in-app update the engine stayed stopped (the new GUI started
   without --autostart), so the Browser-script install page gave "unable to

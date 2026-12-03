@@ -338,7 +338,8 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
       <button class="btn sec" onclick="op('ini')">Open INI in editor</button>
       <button class="btn sec" onclick="op('tiles')">Map tile cache folder</button>
       <button class="btn sec" onclick="ext('/install')">Browser-script install page</button>
-      <p class="small" id="about"></p></div>
+      <p class="small" id="about"></p>
+      <p class="small"><button class="btn sec sm" onclick="checkUpd()">Check for updates</button> <span id="updState"></span></p></div>
   </div>
 </section>
 </main>
@@ -347,6 +348,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
 <script>
 const $=id=>document.getElementById(id);
 let API=null, logSeq=0, lastStatus={}, values={}, bms=[];
+async function checkUpd(){$('updState').textContent='checking ...';const r=await API.check_updates_now();$('updState').textContent=r.msg;toast(r.msg);}
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),4000);}
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function showPage(p){
@@ -387,6 +389,8 @@ async function status(){
   const s=await API.status();lastStatus=s;
   const state=s.update_state||'checking';
   $('updateNotice').style.display=s.update_available?'':'none';
+  $('updState').textContent=s.update_available?'version '+(s.latest_version||'')+' is available - see the Dashboard'
+    :state==='current'?'up to date ('+(s.update_message||'')+')':state==='error'?'last check failed: '+(s.update_message||'')+' (retried automatically)':state;
   $('updateVersion').textContent=s.latest_version||'';
   $('updateMessage').textContent=state==='downloading'
     ?`${s.update_message} ${s.update_progress||0}%`

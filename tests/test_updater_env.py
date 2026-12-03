@@ -81,5 +81,19 @@ class EngineAfterUpdateTests(unittest.TestCase):
         self.assertIn("API.open_engine_page(path)", html)
 
 
+class UpdateCheckRetryTests(unittest.TestCase):
+    """1.4.14: a failed check at start (no internet yet, rate limit) is retried."""
+
+    def test_failed_check_is_retried(self):
+        loop = SRC.split("def _update_check_loop(self):", 1)[1].split("def check_updates_now", 1)[0]
+        self.assertIn('if self._update_state != "error":', loop)
+        self.assertIn("self._closing.wait(", loop)
+
+    def test_manual_check_in_tools(self):
+        html = (Path(__file__).resolve().parent.parent / "rrxp_gui.html").read_text(encoding="utf-8-sig")
+        self.assertIn("API.check_updates_now()", html)
+        self.assertIn("def check_updates_now(self):", SRC)
+
+
 if __name__ == "__main__":
     unittest.main()

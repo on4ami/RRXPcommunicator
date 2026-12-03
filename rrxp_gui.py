@@ -1519,7 +1519,29 @@ class Api:
         if self._update_check_started:
             return
         self._update_check_started = True
-        threading.Thread(target=self._check_for_updates, name="version-check", daemon=True).start()
+        threading.Thread(target=self._update_check_loop, name="version-check", daemon=True).start()
+
+    def _update_check_loop(self):
+        """Check at start; after a failure (no internet yet at boot, GitHub rate
+        limit) try again every 2 minutes for an hour, then hourly (1.4.14).
+        Before, one failed check at start meant no update offer until a restart."""
+        tries = 0
+        while not self._closing.is_set():
+            self._check_for_updates()
+            if self._update_state != "error":
+                return
+            tries += 1
+            self._closing.wait(120 if tries < 30 else 3600)
+
+    def check_updates_now(self):
+        """Tools & help: check again now (1.4.14)."""
+        if self._update_state in ("downloading", "ready", "installing"):
+            return {"ok": True, "msg": self._update_message}
+        self._update_state = "checking"
+        self._check_for_updates()
+        if self._update_available:
+            return {"ok": True, "msg": f"version {self._latest_version} is available - see the Dashboard"}
+        return {"ok": self._update_state != "error", "msg": self._update_message}
 
     def _check_for_updates(self):
         req = urllib.request.Request(
