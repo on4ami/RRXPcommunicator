@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.11-win7.1  2026-12-03
+- same as the normal 1.4.11: browser sync script 6.4, rig first when an SDR page opens
+
 1.4.10-win7.1  2026-12-03
 - same as the normal 1.4.10: Quick open left-click = VFO A, right-click = VFO B
 

@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.11  2026-12-03
+- Browser sync script 6.4 (rrxp_sdr_sync.user.js): rig first. When an SDR
+  page opens, the rig frequency and mode are applied to the SDR first; SDR ->
+  rig only starts 1.5 s later, with the dial at that moment as the starting
+  point. Before, a page that set its own start frequency after loading (or a
+  dial that could not be read at the start) was sent to the rig.
+
 1.4.10  2026-12-03
 - Dashboard Quick open: one row of bookmark buttons. Left-click opens the SDR
   on VFO A, right-click on VFO B. The separate "Open SDR on the 2nd VFO" row

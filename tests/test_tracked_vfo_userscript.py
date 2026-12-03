@@ -14,8 +14,16 @@ class TrackedVfoUserscriptTests(unittest.TestCase):
     def setUpClass(cls):
         cls.js = SCRIPT.read_text(encoding="utf-8")
 
-    def test_packaged_script_is_v63(self):
-        self.assertRegex(self.js, r"(?m)^// @version\s+6\.3\s*$")
+    def test_packaged_script_is_v64(self):
+        self.assertRegex(self.js, r"(?m)^// @version\s+6\.4\s*$")
+
+    def test_rig_first_before_sdr_to_rig(self):
+        # 6.4: the page's start frequency is never sent to the rig; SDR -> rig waits
+        # for the first rig answer (or a timeout) and then takes the dial as baseline.
+        self.assertIn("rigFirst = true; syncStartTs = Date.now(); rigSeenTs = 0;", self.js)
+        watch = self.js[self.js.index("function watchSdr()"):self.js.index("function pollRig()")]
+        self.assertLess(watch.index("if (rigFirst)"), watch.index("sendToRig("))
+        self.assertIn("lastSetFreq = s.freq; lastSetMode = s.mode;    // baseline", watch)
 
     def test_second_vfo_is_detected_from_gui_or_url(self):
         self.assertIn("unsafeWindow.__RRXP_VFO === '2'", self.js)
