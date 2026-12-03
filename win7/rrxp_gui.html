@@ -355,13 +355,13 @@ function updVfos(s){const act=(s.vfo||'A').toUpperCase();
   const set=(s.tx_vfo_set||'AUTO').toUpperCase(),tx=(set==='A'||set==='B')?set:((s.vfo_tx||act).toUpperCase());
   document.documentElement.style.setProperty('--txc',s.tx_color||'#c62828');
   $('vboxA').classList.toggle('tx',tx==='A');$('vboxB').classList.toggle('tx',tx==='B');
-  const rx=(s.vfo_rx||act).toUpperCase(),m=(s.mode||'').toUpperCase();
-  if(m)vfoModes[rx]=m;
-  for(const v of ['A','B']){const b=$('vbox'+v),e=$('mode'+v);b.classList.toggle('rx',rx===v);
-    e.textContent=vfoModes[v]||'-';e.classList.toggle('old',rx!==v);
-    e.title=rx===v?'mode of the receive VFO (from the rig)':'last mode seen while VFO '+v+' was the receive VFO';}
-  $('modeFor').textContent='VFO '+rx;
-  $('vboxA').title=$('vboxB').title='RX VFO: '+rx+(s.rx_known?' (from the rig)':' (= active VFO)')+' / TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
+  const rx=(s.vfo_rx||act).toUpperCase(),m=(s.mode||'').toUpperCase(),rx1=rx.charAt(0);
+  if(m)vfoModes[rx1]=m;
+  for(const v of ['A','B']){const b=$('vbox'+v),e=$('mode'+v);b.classList.toggle('rx',rx.includes(v));
+    e.textContent=vfoModes[v]||'-';e.classList.toggle('old',rx1!==v);
+    e.title=rx1===v?'mode reported by the rig':'last mode seen for VFO '+v;}
+  $('modeFor').textContent='VFO '+rx1;
+  $('vboxA').title=$('vboxB').title='RX VFO: '+(rx.length>1?'A+B (dual receive)':rx)+(s.rx_known?' (from the rig)':' (= active VFO)')+' / TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
 const vfoModes={};
 async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
 async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
@@ -569,6 +569,7 @@ const F=[
   ['civ_cmd25','CI-V command 0x25 for VFO B','yn',null,'yes for recent Icom radios',['icom','icomtcp']],
   ['omnirig_rig','OmniRig rig','sel',['1','2'],'',['omnirig']],
   ['omnirig_tx_vfo','TX VFO from OmniRig','sel',['auto','split','vfo','off'],'auto = Split (on = TX on VFO B), else Vfo (AB/BA); off = active VFO',['omnirig']],
+  ['omnirig_rx_query','RX VFO from the rig','sel',['auto','fr','off'],'auto = ask an FTDX-9000 with FR; (also shows dual receive); fr = always FR;; off = OmniRig Vfo only',['omnirig']],
   ['rigctld_addr','rigctld address','txt',null,'use 4533, not 4532',['rigctld']],
   ['rigctld_start','Start rigctld command','txt',null,'empty = start rigctld yourself',['rigctld']],
   ['active_vfo','Active VFO','sel',['A','B']],

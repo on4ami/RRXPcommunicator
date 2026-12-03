@@ -587,6 +587,8 @@ class RxVfoTests(unittest.TestCase):
         b.mode_map = {}
         b.tx_source = "off"
         b._pending = []
+        b._fr_on = False
+        b._fr_rx = None
         raw = {"FreqA": 7020958, "FreqB": 3649969, "Freq": 0, "Mode": 0,
                "Split": 0, "Vfo": vfo_value, "Tx": 0}
         b._prop = lambda name: raw[name]
@@ -601,6 +603,19 @@ class RxVfoTests(unittest.TestCase):
         self.assertEqual(self._poll(b.PM_VFOAB), [("rxvfo", "A")])
         self.assertEqual(self._poll(b.PM_VFOB), [("rxvfo", "B")])
         self.assertEqual(self._poll(0), [])
+
+    def test_fr_reply_dual_receive(self):
+        b = object.__new__(rrxp.OmniRigBackend)
+        b.rig_no = 1
+        b._fr_rx = None
+        b._fr_logged = None
+        for reply, rx in (("FR0;", "A"), ("FR2;", "AB"), ("FR3;", "B"), ("FR1;", "A")):
+            b._on_custom_reply(1, "FR;", reply)
+            self.assertEqual(b._fr_rx, rx)
+        b._on_custom_reply(2, "FR;", "FR3;")       # other rig: ignored
+        self.assertEqual(b._fr_rx, "A")
+        b._on_custom_reply(1, "IF;", "IF0010;")    # other command: ignored
+        self.assertEqual(b._fr_rx, "A")
 
     def test_vfo_payload_reports_rx(self):
         old = rrxp.RX_VFO_RIG

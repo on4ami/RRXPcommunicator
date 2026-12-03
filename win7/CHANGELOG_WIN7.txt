@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.9-win7.1  2026-12-03
+- same as the normal 1.4.9: RX VFO / dual receive from the FTDX-9000 (FR;)
+
 1.4.8-win7.1  2026-12-03
 - same as the normal 1.4.8: fix for a GUI that could start as "Not Responding"
 

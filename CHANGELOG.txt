@@ -1,5 +1,14 @@
 RRXP communicator - change log
 ==============================
+1.4.9  2026-12-03
+- RX VFO on the FTDX-9000: the engine asks the rig with FR; through OmniRig
+  (SendCustomCommand). FR0/FR1 = VFO A, FR2 = dual receive (A and B), FR3 =
+  VFO B. Before, RX on VFO B (dual receive, FR2) was not recognised: the
+  OmniRig rig file has no Vfo value for it. Dual receive gives VFO A and B a
+  green frame and an RX badge.
+- new [rig] option omnirig_rx_query = auto | fr | off (auto = FR; on an
+  FTDX-9000 rig type); also on the Settings page.
+
 1.4.8  2026-12-03
 - fix: the GUI could start as "Not Responding" with "version ?", an empty
   dashboard and no Quick open buttons. pywebview builds the JavaScript bridge

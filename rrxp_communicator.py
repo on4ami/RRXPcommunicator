@@ -1082,6 +1082,13 @@ class OmniRigBackend:
     def __init__(self, sec):
         self.rig_no = sec.getint("omnirig_rig", 1)
         self.tx_source = (sec.get("omnirig_tx_vfo", "auto") or "auto").strip().lower()
+        # Receive VFO via the Yaesu "FR;" command (1.4.9). OmniRig's Vfo value cannot
+        # say "both receivers on" (FTDX-9000 FR2 = dual receive), so ask the rig.
+        self.rx_query = (sec.get("omnirig_rx_query", "auto") or "auto").strip().lower()
+        self._fr_on = False
+        self._fr_next = 0.0
+        self._fr_rx = None               # "A", "B", "AB" from FR, None = unknown
+        self._fr_logged = None
         self._tx_how = False             # not logged yet
         self.mode_map = {self.PM_CW_U: "cw", self.PM_CW_L: "cw-r",
                          self.PM_SSB_U: "usb", self.PM_SSB_L: "lsb",
@@ -1113,8 +1120,74 @@ class OmniRigBackend:
                      self.rig_no, self.rig.RigType, self.rig.StatusStr, self._wp)
         except Exception:
             LOG.info("omnirig: Rig%d connected", self.rig_no)
+        self._setup_fr_query()
+
+    # ---- receive VFO from the rig (Yaesu FR; - 1.4.9) ----------------------------
+    # FTDX-9000 CAT: FR0 main RX / sub off, FR1 main mute / sub off,
+    #                FR2 main RX + sub RX (dual receive), FR3 main mute / sub RX.
+    FR_RX = {"0": "A", "1": "A", "2": "AB", "3": "B"}
+
+    def _setup_fr_query(self):
+        mode = self.rx_query
+        if mode == "auto":
+            try:
+                rig_type = str(self.rig.RigType).upper()
+            except Exception:
+                rig_type = ""
+            mode = "fr" if "9000" in rig_type else "off"
+        if mode != "fr":
+            return
+        try:
+            import win32com.client
+            backend = self
+
+            class _Events:
+                def OnCustomReply(self, RigNumber, Command, Reply):
+                    backend._on_custom_reply(RigNumber, Command, Reply)
+
+            self._omni_events = win32com.client.WithEvents(self._omni, _Events)
+            self._fr_on = True
+            LOG.info("omnirig: receive VFO read with FR; (omnirig_rx_query = %s)", self.rx_query)
+        except Exception as exc:
+            LOG.warning("omnirig: FR; query not available (%s) - RX VFO from OmniRig Vfo", exc)
+
+    @staticmethod
+    def _as_text(value) -> str:
+        if isinstance(value, str):
+            return value
+        try:
+            return bytes(value).decode("ascii", "replace")
+        except Exception:
+            return str(value)
+
+    def _on_custom_reply(self, rig_number, command, reply):
+        if int(rig_number) != self.rig_no or not self._as_text(command).startswith("FR"):
+            return
+        text = self._as_text(reply).strip()
+        rx = self.FR_RX.get(text[2:3]) if text.startswith("FR") else None
+        if rx:
+            self._fr_rx = rx
+            if text != self._fr_logged:
+                self._fr_logged = text
+                LOG.info("omnirig: rig answers %s -> receiving on VFO %s", text, "A+B" if rx == "AB" else rx)
+
+    def _poll_fr(self):
+        if not self._fr_on:
+            return
+        try:
+            import pythoncom
+            pythoncom.PumpWaitingMessages()
+            now = time.monotonic()
+            if now >= self._fr_next:
+                self._fr_next = now + 1.0
+                self.rig.SendCustomCommand("FR;", 4, ";")
+        except Exception as exc:
+            self._fr_on = False
+            LOG.warning("omnirig: FR; query stopped (%s)", exc)
 
     def close(self):
+        self._fr_on = False
+        self._omni_events = None
         self.rig = None
         self._omni = None
 
@@ -1194,8 +1267,9 @@ class OmniRigBackend:
             self._bad_modes = getattr(self, "_bad_modes", set()) | {raw["Mode"]}
             LOG.warning("omnirig: unknown Mode value 0x%08X (%s) - not used",
                         raw["Mode"], self._pm_name(raw["Mode"]))
-        rx = {self.PM_VFOAA: "A", self.PM_VFOAB: "A", self.PM_VFOBA: "B", self.PM_VFOBB: "B",
-              self.PM_VFOA: "A", self.PM_VFOB: "B"}.get(raw["Vfo"])
+        self._poll_fr()
+        rx = self._fr_rx or {self.PM_VFOAA: "A", self.PM_VFOAB: "A", self.PM_VFOBA: "B",
+                             self.PM_VFOBB: "B", self.PM_VFOA: "A", self.PM_VFOB: "B"}.get(raw["Vfo"])
         if rx:
             self._pending.append(("rxvfo", rx))
         self._poll_tx(raw)
