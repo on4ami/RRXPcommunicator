@@ -1,5 +1,14 @@
 RRXP communicator - change log
 ==============================
+1.4.13  2026-12-03
+- After an in-app update the engine stayed stopped (the new GUI started
+  without --autostart), so the Browser-script install page gave "unable to
+  connect" on 127.0.0.1:8765. The GUI now restarts with --autostart when the
+  engine was running before the update.
+- Buttons that open an engine web page (Browser-script install page) start
+  the engine first when it is not running and wait for its port, or show why
+  it failed.
+
 1.4.12  2026-12-03
 - Browser sync script 6.5: on a slow SDR page (KiwiSDR still connecting,
   frequency field "NaN") the first rig frequency was lost. The rig frequency

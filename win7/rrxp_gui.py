@@ -1438,6 +1438,29 @@ class Api:
         time.sleep(0.5)
         return self.start(debug)
 
+    def open_engine_page(self, path="/"):
+        """Open a page of the engine's web server (e.g. /install) in the external browser.
+        The page only exists while the engine runs: start it first and wait for the
+        port (1.4.13; before, the browser showed 'unable to connect')."""
+        path = "/" + str(path or "").lstrip("/")
+        port = self._ports()["http"]
+        started = False
+        if not self._port_busy(port):
+            if not self.engine.running():
+                res = self.start()
+                if not res.get("ok"):
+                    return {"ok": False, "msg": "engine not started: " + res.get("msg", "")}
+                started = True
+            deadline = time.time() + 15
+            while time.time() < deadline and not self._port_busy(port):
+                if not self.engine.running():
+                    return {"ok": False, "msg": "the engine stopped - see the Log page"}
+                time.sleep(0.3)
+            if not self._port_busy(port):
+                return {"ok": False, "msg": f"the engine does not answer on port {port} - see the Log page"}
+        self.open_external(f"http://127.0.0.1:{port}{path}")
+        return {"ok": True, "msg": ("engine started - " if started else "") + f"opened 127.0.0.1:{port}{path}"}
+
     def _engine_freq(self):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{self._ports()['http']}/freq", timeout=0.6) as r:

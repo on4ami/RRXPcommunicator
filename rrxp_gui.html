@@ -687,7 +687,8 @@ function addBm(){const n=$('bmName').value.trim(),u=$('bmUrl').value.trim();if(!
   bms.push({name:n,url:u,inject:$('bmInj').checked});API.save_bookmarks(bms);renderBm();$('bmName').value=$('bmUrl').value='';}
 function openAny(){const u=$('anyUrl').value.trim();if(!u)return;if($('anyInj').checked&&!needEngine())return;API.open_browser(u,'',$('anyInj').checked);}
 function openExt(){const u=$('anyUrl').value.trim();if(u)API.open_external(u);}
-function ext(path){API.open_external(`http://127.0.0.1:${(lastStatus.ports||{}).http||8765}${path}`);}
+// engine web pages: the GUI starts the engine first when needed (1.4.13)
+async function ext(path){toast('opening '+path+' ...');const r=await API.open_engine_page(path);if(r)toast(r.msg);}
 
 /* ---------------- audio output (main + 2nd VFO windows, 1.1.20) ---------------- */
 function aoutSel(btn){return btn.parentElement.querySelector('.aout');}

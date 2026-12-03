@@ -49,7 +49,7 @@ UPDATE_ROOT_FILES = {
     "CHANGELOG.txt", "VERSION.txt", "rrxp_communicator.ico",
 }
 UPDATE_USER_SCRIPT = "userscripts/rrxp_sdr_sync.user.js"
-_UPDATE_APPLIER = r"""param([int]$ParentPid, [string]$GuiTarget, [string]$ConsoleTarget)
+_UPDATE_APPLIER = r"""param([int]$ParentPid, [string]$GuiTarget, [string]$ConsoleTarget, [switch]$Autostart)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $stage = Split-Path -Parent $PSCommandPath
@@ -142,7 +142,12 @@ try {
     Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' -or $_.Name -like '_MEIPASS*' } |
         ForEach-Object { Remove-Item -LiteralPath "Env:$($_.Name)" -ErrorAction SilentlyContinue }
     $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
-    Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe') -WorkingDirectory $GuiTarget
+    # engine was running before the update: start it again in the new GUI (1.4.13)
+    if ($Autostart) {
+        Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe') -WorkingDirectory $GuiTarget -ArgumentList '--autostart'
+    } else {
+        Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe') -WorkingDirectory $GuiTarget
+    }
     foreach ($change in $changes) {
         if ($change.HadOld -and (Test-Path -LiteralPath $change.Backup)) {
             Remove-Item -LiteralPath $change.Backup -Recurse -Force -ErrorAction SilentlyContinue
@@ -1751,6 +1756,8 @@ class Api:
                     "-WindowStyle", "Hidden", "-File", str(script),
                     "-ParentPid", str(os.getpid()), "-GuiTarget", str(gui_target),
                     "-ConsoleTarget", str(console_target) if console_target else ""]
+            if self.engine.running():
+                args.append("-Autostart")
             helper = subprocess.Popen(args, cwd=str(gui_target), env=_clean_child_env(),
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             time.sleep(0.2)
@@ -1843,6 +1850,29 @@ class Api:
         self.engine.stop()
         time.sleep(0.5)
         return self.start(debug)
+
+    def open_engine_page(self, path="/"):
+        """Open a page of the engine's web server (e.g. /install) in the external browser.
+        The page only exists while the engine runs: start it first and wait for the
+        port (1.4.13; before, the browser showed 'unable to connect')."""
+        path = "/" + str(path or "").lstrip("/")
+        port = self._ports()["http"]
+        started = False
+        if not self._port_busy(port):
+            if not self.engine.running():
+                res = self.start()
+                if not res.get("ok"):
+                    return {"ok": False, "msg": "engine not started: " + res.get("msg", "")}
+                started = True
+            deadline = time.time() + 15
+            while time.time() < deadline and not self._port_busy(port):
+                if not self.engine.running():
+                    return {"ok": False, "msg": "the engine stopped - see the Log page"}
+                time.sleep(0.3)
+            if not self._port_busy(port):
+                return {"ok": False, "msg": f"the engine does not answer on port {port} - see the Log page"}
+        self.open_external(f"http://127.0.0.1:{port}{path}")
+        return {"ok": True, "msg": ("engine started - " if started else "") + f"opened 127.0.0.1:{port}{path}"}
 
     def _engine_freq(self):
         try:

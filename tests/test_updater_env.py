@@ -62,5 +62,24 @@ class UpdaterOneClickTests(unittest.TestCase):
         self.assertNotIn("confirm(", body)
 
 
+class EngineAfterUpdateTests(unittest.TestCase):
+    """1.4.13: after an in-app update the engine stayed stopped, so the browser
+    script install page (port 8765) could not be opened."""
+
+    def test_applier_restarts_with_autostart(self):
+        script = SRC.split('_UPDATE_APPLIER = r"""', 1)[1].split('"""', 1)[0]
+        self.assertIn("[switch]$Autostart", script)
+        self.assertIn("-ArgumentList '--autostart'", script)
+
+    def test_autostart_passed_when_engine_runs(self):
+        body = SRC.split("def apply_update(self):", 1)[1].split("def _exit_for_update", 1)[0]
+        self.assertRegex(body, r'if self\.engine\.running\(\):\s+args\.append\("-Autostart"\)')
+
+    def test_engine_pages_start_the_engine(self):
+        self.assertIn("def open_engine_page(self, path=\"/\"):", SRC)
+        html = (Path(__file__).resolve().parent.parent / "rrxp_gui.html").read_text(encoding="utf-8-sig")
+        self.assertIn("API.open_engine_page(path)", html)
+
+
 if __name__ == "__main__":
     unittest.main()
