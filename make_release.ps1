@@ -139,7 +139,7 @@ if (-not $NoSource) {
                      "README_HRD_IP.txt", "CHANGELOG.txt", "RELEASE_NOTES_1.4.0.md", "RELEASE_NOTES_1.4.1.md",
                      "RELEASE_NOTES_$ver.md", ".gitignore")) { if (Test-Path $f) { Copy-Item $f $s } }
     Copy-Item "rrxp_communicator.default.ini" "$s\rrxp_communicator.ini"
-    Copy-Item "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py" "$s\tests"
+    Copy-Item "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py", "tests\test_updater_env.py" "$s\tests"
     foreach ($d in @("userscripts", "docs_gen", "tmate2_reference")) {
         if (Test-Path $d) { Copy-Item -Recurse $d $s }
     }

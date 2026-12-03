@@ -1,5 +1,13 @@
 RRXP communicator - change log
 ==============================
+1.4.5  2026-12-03
+- in-app update: the restarted rrxp_gui.exe failed with "Failed to load
+  Python DLL ...\_MEIxxxx\python313.dll". The update helper inherited the
+  PyInstaller variables of the old GUI, so the new GUI looked for its files
+  in the old, already deleted temp folder. The helper and the restart now get
+  a clean environment (PYINSTALLER_RESET_ENVIRONMENT=1, no _PYI_*/_MEIPASS2).
+- regression test tests/test_updater_env.py
+
 1.4.4  2026-12-03
 - Dashboard tidied: audio output and the 2nd VFO "Tune 2nd" field removed
   from the dashboard (audio output stays in Settings); rig controls grouped

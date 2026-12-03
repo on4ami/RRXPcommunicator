@@ -117,6 +117,12 @@ try {
             Replace-ManagedPath $source $destination
         }
     }
+    # The helper inherited the old onefile process' PyInstaller variables; without
+    # clearing them the new rrxp_gui.exe looks for python3xx.dll in the old,
+    # already deleted _MEI folder ("Failed to load Python DLL").
+    Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' -or $_.Name -like '_MEIPASS*' } |
+        ForEach-Object { Remove-Item -LiteralPath "Env:$($_.Name)" -ErrorAction SilentlyContinue }
+    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
     Start-Process -FilePath (Join-Path $GuiTarget 'rrxp_gui.exe') -WorkingDirectory $GuiTarget
     foreach ($change in $changes) {
         if ($change.HadOld -and (Test-Path -LiteralPath $change.Backup)) {
@@ -141,6 +147,20 @@ try {
     exit 1
 }
 """
+
+
+def _clean_child_env() -> dict:
+    """Environment for a program that must start as a NEW PyInstaller app.
+
+    A onefile exe passes its own _PYI_* / _MEIPASS2 variables to child processes.
+    A new rrxp_gui.exe started from them would reuse the old (deleted) _MEI
+    folder and fail with "Failed to load Python DLL" (seen in the 1.4.3 -> 1.4.4
+    in-app update).
+    """
+    env = {k: v for k, v in os.environ.items()
+           if not (k.upper().startswith("_PYI_") or k.upper().startswith("_MEIPASS"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
 
 
 def _version_parts(version: str) -> Optional[tuple[int, int, int]]:
@@ -1692,7 +1712,7 @@ class Api:
                     "-WindowStyle", "Hidden", "-File", str(script),
                     "-ParentPid", str(os.getpid()), "-GuiTarget", str(gui_target),
                     "-ConsoleTarget", str(console_target) if console_target else ""]
-            helper = subprocess.Popen(args, cwd=str(gui_target),
+            helper = subprocess.Popen(args, cwd=str(gui_target), env=_clean_child_env(),
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             time.sleep(0.2)
             if helper.poll() is not None:
