@@ -1,5 +1,15 @@
 RRXP communicator - change log
 ==============================
+1.4.18  2026-12-05
+- Mode set from RRXPV2 often jumped back to the rig's old mode: OmniRig keeps
+  reporting the old mode for a while after a write. The new mode is now kept
+  until the rig reports it (max 6 s, then the rig wins), on top of mode_hold.
+  An MD0; answer from before the write no longer counts (Yaesu/OmniRig).
+- RTTY -> PKT/DATA (and DATA -> USB) from an RRXP page (ws-cat) was dropped as
+  an "SDR echo". Requests for a data or RTTY mode, and requests from RRXP
+  pages, the GUI, TMate2 and N1MM+ always go to the rig; only SDR pages (http)
+  and rigctld clients asking for USB/LSB/CW/AM/FM can still be an echo.
+
 1.4.17  2026-12-05
 - Dashboard: RTTY-L, RTTY-U, PKT-L and PKT-U mode buttons (instead of RTTY
   and PKT); the VFO boxes show these names too (RTTY-LSB/RTTY-USB and

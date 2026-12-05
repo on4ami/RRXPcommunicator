@@ -350,6 +350,9 @@ def request_opposite_freq(hz: int, source: str) -> bool:
     return True
 
 
+MODE_CONFIRM_S = 6.0      # after a mode write: wait this long at most for the rig to report it (1.4.15)
+
+
 def request_mode(mode: str, source: str) -> bool:
     """Queue a rig mode change from a client (TMate2, N1MM+, HTTP, rigctl).
 
@@ -365,7 +368,11 @@ def request_mode(mode: str, source: str) -> bool:
         return False
     # CW/CW-R and RTTY/RTTY-R are distinct rig modes even when they share
     # an SDR demodulator. Never suppress those transitions as SDR echoes.
-    if source not in ("tmate2", "n1mm", "gui"):
+    # Only an SDR echo is suppressed: SDR pages (userscripts, rigctld SDR programs) only know
+    # USB/LSB/CW/AM/FM. A data/RTTY mode, or a request from an RRXP page (ws-cat) is always
+    # a real request (1.4.15: RTTY -> DATA-U from RRXPV2 was dropped).
+    if (source not in ("tmate2", "n1mm", "gui") and not source.startswith("ws-cat")
+            and mode not in ("data-u", "data-l", "rtty", "rtty-r")):
         # An SDR never asks for RTTY, so a request for RTTY(-R) is always meant (1.4.15: DATA-U ->
         # RTTY-R was dropped as an "SDR echo" because both are heard in USB).
         reverse_pair = (
@@ -1425,6 +1432,9 @@ class OmniRigBackend:
         LOG.warning("omnirig: cannot write VFO %s frequency", vfo)
 
     def set_mode(self, mode: str) -> bool:
+        if self._md_on:
+            # an MD0; answer from before this write is stale: wait for a fresh one
+            self._mode_raw_ts, self._md_next = time.monotonic(), 0.0
         md = self.MODE_TO_MD.get(mode.lower()) if self._md_on else None
         if md:
             # OmniRig can only write DIG (= PKT): RTTY-LSB/-USB go straight to the rig (1.4.15)
@@ -2189,6 +2199,8 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
     hold_until = 0.0          # after an A write: don't even ask for A
     hold_b_until = 0.0
     mode_hold_until = 0.0     # after a mode write: ignore old-mode readbacks
+    mode_wait = None          # mode just written, until the rig reports it (1.4.15)
+    mode_wait_until = 0.0     # ... or until this time (rig refused / slow rig definition)
     next_poll = 0.0
     pending_hz = stale_hz = None
     pending_until = 0.0
@@ -2245,6 +2257,10 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
                 if rig.set_mode(map_write_mode(pending["set_mode"])):
                     set_state(mode=pending["set_mode"])
                     mode_hold_until = time.monotonic() + mode_hold_s
+                    # OmniRig/HRD can report the old mode for several seconds after a write:
+                    # keep the new mode until the rig confirms it (max MODE_CONFIRM_S)
+                    mode_wait = pending["set_mode"]
+                    mode_wait_until = time.monotonic() + max(mode_hold_s, MODE_CONFIRM_S)
         except Exception as exc:
             LOG.warning("%s write error: %s", rig.name, exc)
 
@@ -2277,6 +2293,14 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
                 LOG.debug("raw rig mode=%s mapped=%s current=%s",
                           raw_mode, mapped_mode, get_state().get("mode"))
                 ev = ("mode", mapped_mode)   # [modemap] (1.1.20)
+                if mode_wait is not None:
+                    if ev[1] == mode_wait or now >= mode_wait_until:
+                        if ev[1] != mode_wait:
+                            LOG.info("rig did not confirm mode %s within %.0f s - rig reports %s",
+                                     mode_wait.upper(), max(mode_hold_s, MODE_CONFIRM_S), ev[1].upper())
+                        mode_wait = None           # confirmed (or gave up): rig is master again
+                    else:
+                        continue                   # old mode, rig not updated yet
                 if now < mode_hold_until and ev[1] != get_state()["mode"]:
                     continue                       # old mode, rig not updated yet
                 if get_state()["mode"] != ev[1]:

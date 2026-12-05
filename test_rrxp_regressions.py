@@ -705,6 +705,11 @@ class OmniRigRttyModeTests(unittest.TestCase):
                 rrxp.set_state(mode=cur)
                 rrxp.request_mode(req, "rigctl")
                 self.assertEqual(rrxp.get_state()["mode"], req, f"{cur} -> {req}")
+            for cur, req, src in (("rtty-r", "data-u", "ws-cat-1"), ("rtty", "data-l", "rigctld"),
+                                  ("data-u", "usb", "ws-cat-1")):   # RRXPV2: RTTY -> DIGI, DIGI -> USB
+                rrxp.set_state(mode=cur)
+                rrxp.request_mode(req, src)
+                self.assertEqual(rrxp.get_state()["mode"], req, f"{src}: {cur} -> {req}")
             rrxp.set_state(mode="rtty-r")
             rrxp.request_mode("usb", "http")         # SDR echo in USB while the rig is in RTTY-USB: ignored
             self.assertEqual(rrxp.get_state()["mode"], "rtty-r")

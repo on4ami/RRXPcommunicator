@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.18-win7.1  2026-12-05
+- same as 1.4.18: new mode kept until the rig confirms it (max 6 s), RTTY -> PKT and DATA -> USB from
+  RRXP pages no longer dropped as SDR echo
+
 1.4.17-win7.1  2026-12-05
 - same as 1.4.17: RTTY-L/U and PKT-L/U on the dashboard, PKT written with MD08;/MD0C; on Yaesu
 
