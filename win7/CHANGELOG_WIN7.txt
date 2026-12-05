@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.15-win7.1  2026-12-05
+- same as 1.4.15: RTTY-USB/LSB told apart from PKT via MD0; (OmniRig, Yaesu), RTTY can be set,
+  RTTY requests no longer dropped as SDR echo, SDR demodulator for RTTY/RTTY-R corrected
+
 1.4.14-win7.1  2026-12-03
 - no changes for Windows 7 (1.4.14 only changes the in-app update check, which the Windows 7 edition does not have)
 

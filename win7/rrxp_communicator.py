@@ -366,9 +366,12 @@ def request_mode(mode: str, source: str) -> bool:
     # CW/CW-R and RTTY/RTTY-R are distinct rig modes even when they share
     # an SDR demodulator. Never suppress those transitions as SDR echoes.
     if source not in ("tmate2", "n1mm"):
+        # An SDR never asks for RTTY, so a request for RTTY(-R) is always meant (1.4.15: DATA-U ->
+        # RTTY-R was dropped as an "SDR echo" because both are heard in USB).
         reverse_pair = (
             {mode, cur} == {"cw", "cw-r"}
             or {mode, cur} == {"rtty", "rtty-r"}
+            or mode in ("rtty", "rtty-r")
         )
         if not reverse_pair and sdr_mode(mode) == sdr_mode(cur):
             return False
@@ -471,8 +474,9 @@ def apply_sdr_config(cfg: configparser.ConfigParser) -> None:
 SDR_MODE_MAP = {
     "lsb": "lsb", "usb": "usb", "am": "am", "cw": "cw",
     "cw-r": "cw", "cwr": "cw", "cwu": "cw",
-    "data-u": "usb", "digu": "usb", "pkt-u": "usb", "rtty": "usb",
-    "data-l": "lsb", "digl": "lsb", "pkt-l": "lsb", "rtty-r": "lsb",
+    # rtty = RTTY-LSB (Yaesu MD06, Kenwood FSK, Icom RTTY), rtty-r = RTTY-USB (1.4.15: was swapped)
+    "data-u": "usb", "digu": "usb", "pkt-u": "usb", "rtty-r": "usb",
+    "data-l": "lsb", "digl": "lsb", "pkt-l": "lsb", "rtty": "lsb",
     "fm": "nbfm", "nbfm": "nbfm", "tune": "cw", "none": "usb",
 }
 
@@ -1110,6 +1114,16 @@ class OmniRigBackend:
         # Receive VFO via the Yaesu "FR;" command (1.4.9). OmniRig's Vfo value cannot
         # say "both receivers on" (FTDX-9000 FR2 = dual receive), so ask the rig.
         self.rx_query = (sec.get("omnirig_rx_query", "auto") or "auto").strip().lower()
+        # Mode via the Yaesu "MD0;" command (1.4.15). OmniRig only knows DIG_U/DIG_L, so RTTY-USB/LSB
+        # and PKT-USB/LSB both arrive as data-u/data-l; the rig itself tells them apart.
+        self.mode_query = (sec.get("omnirig_mode_query", "auto") or "auto").strip().lower()
+        self._md_on = False
+        self._md_next = 0.0
+        self._md_mode = None             # internal mode from the last MD0x; reply
+        self._md_ts = 0.0                # when that reply arrived
+        self._md_logged = None
+        self._mode_raw = None            # last OmniRig Mode value
+        self._mode_raw_ts = 0.0          # when it changed
         self._fr_on = False
         self._fr_next = 0.0
         self._fr_rx = None               # "A", "B", "AB" from FR, None = unknown
@@ -1146,6 +1160,7 @@ class OmniRigBackend:
         except Exception:
             LOG.info("omnirig: Rig%d connected", self.rig_no)
         self._setup_fr_query()
+        self._setup_md_query()
 
     # ---- receive VFO from the rig (Yaesu FR; - 1.4.9) ----------------------------
     # FTDX-9000 CAT: FR0 main RX / sub off, FR1 main mute / sub off,
@@ -1163,18 +1178,86 @@ class OmniRigBackend:
         if mode != "fr":
             return
         try:
-            import win32com.client
-            backend = self
-
-            class _Events:
-                def OnCustomReply(self, RigNumber, Command, Reply):
-                    backend._on_custom_reply(RigNumber, Command, Reply)
-
-            self._omni_events = win32com.client.WithEvents(self._omni, _Events)
+            self._ensure_events()
             self._fr_on = True
             LOG.info("omnirig: receive VFO read with FR; (omnirig_rx_query = %s)", self.rx_query)
         except Exception as exc:
             LOG.warning("omnirig: FR; query not available (%s) - RX VFO from OmniRig Vfo", exc)
+
+    def _ensure_events(self):
+        """OmniRig OnCustomReply events (FR; and MD0; replies), set up once."""
+        if getattr(self, "_omni_events", None) is not None:
+            return
+        import win32com.client
+        backend = self
+
+        class _Events:
+            def OnCustomReply(self, RigNumber, Command, Reply):
+                backend._on_custom_reply(RigNumber, Command, Reply)
+
+        self._omni_events = win32com.client.WithEvents(self._omni, _Events)
+
+    # ---- mode from the rig (Yaesu MD0; - 1.4.15) -------------------------------
+    # Yaesu new CAT (FTDX-9000/10/101/3000/5000, FT-2000, FT-950, FT-991, FT-891, FT-710):
+    # MD0x; x = 1 LSB, 2 USB, 3 CW, 4 FM, 5 AM, 6 RTTY-LSB, 7 CW-R, 8 PKT-LSB, 9 RTTY-USB,
+    #           A PKT-FM, B FM-N, C PKT-USB, D AM-N.  Internal: rtty = RTTY-LSB, rtty-r = RTTY-USB.
+    MD_TO_MODE = {"1": "lsb", "2": "usb", "3": "cw", "4": "fm", "5": "am", "6": "rtty",
+                  "7": "cw-r", "8": "data-l", "9": "rtty-r", "A": "fm", "B": "fm",
+                  "C": "data-u", "D": "am"}
+    MODE_TO_MD = {"rtty": "6", "rtty-r": "9"}
+    MD_RIGS = ("FTDX", "FT-DX", "FT DX", "FT-2000", "FT2000", "FT-950", "FT950", "FT-991", "FT991",
+               "FT-891", "FT891", "FT-710", "FT710", "FT-5000", "FT5000", "FT-3000", "FT3000")
+
+    def _setup_md_query(self):
+        mode = self.mode_query
+        if mode == "auto":
+            try:
+                rig_type = str(self.rig.RigType).upper()
+            except Exception:
+                rig_type = ""
+            mode = "md" if any(x in rig_type for x in self.MD_RIGS) else "off"
+        if mode != "md":
+            return
+        try:
+            self._ensure_events()
+            self._md_on = True
+            LOG.info("omnirig: RTTY/PKT told apart with MD0; (omnirig_mode_query = %s)", self.mode_query)
+        except Exception as exc:
+            LOG.warning("omnirig: MD0; query not available (%s) - RTTY shows as DATA", exc)
+
+    def _send_md_query(self):
+        try:
+            self.rig.SendCustomCommand("MD0;", 5, ";")
+        except Exception as exc:
+            self._md_on = False
+            LOG.warning("omnirig: MD0; query stopped (%s)", exc)
+
+    def _poll_md(self, raw_mode: int):
+        if not self._md_on:
+            return
+        now = time.monotonic()
+        if raw_mode != self._mode_raw:
+            self._mode_raw, self._mode_raw_ts = raw_mode, now
+            self._md_next = 0.0                       # mode changed: ask the rig right away
+        if now >= self._md_next:
+            # quicker while the mode is DIG (RTTY or PKT?), otherwise just a slow check
+            self._md_next = now + (0.5 if raw_mode in (self.PM_DIG_U, self.PM_DIG_L, 0, 1) else 2.0)
+            self._send_md_query()
+
+    def _md_mode_for(self, raw_mode: int, name):
+        """Mode to report: OmniRig's DIG_U/DIG_L refined by the rig's MD0; reply (RTTY or PKT).
+        Returns None while waiting for a reply newer than the last OmniRig mode change."""
+        if not self._md_on:
+            return name
+        unknown = raw_mode in (0, 1)                  # not reported / PM_UNKNOWN: use the rig's answer
+        if raw_mode not in (self.PM_DIG_U, self.PM_DIG_L) and not unknown:
+            return name
+        if self._md_ts < self._mode_raw_ts:
+            return None                               # wait for the rig (max ~0.5 s)
+        md = self._md_mode
+        if unknown:
+            return md or name
+        return md if md in ("rtty", "rtty-r", "data-u", "data-l") else name
 
     @staticmethod
     def _as_text(value) -> str:
@@ -1186,7 +1269,19 @@ class OmniRigBackend:
             return str(value)
 
     def _on_custom_reply(self, rig_number, command, reply):
-        if int(rig_number) != self.rig_no or not self._as_text(command).startswith("FR"):
+        if int(rig_number) != self.rig_no:
+            return
+        cmd = self._as_text(command)
+        if cmd.startswith("MD0"):
+            text = self._as_text(reply).strip()
+            mode = self.MD_TO_MODE.get(text[3:4].upper()) if text.startswith("MD0") else None
+            if mode:
+                self._md_mode, self._md_ts = mode, time.monotonic()
+                if text != self._md_logged:
+                    self._md_logged = text
+                    LOG.info("omnirig: rig answers %s -> mode %s", text, mode.upper())
+            return
+        if not cmd.startswith("FR"):
             return
         text = self._as_text(reply).strip()
         rx = self.FR_RX.get(text[2:3]) if text.startswith("FR") else None
@@ -1197,6 +1292,12 @@ class OmniRigBackend:
                 LOG.info("omnirig: rig answers %s -> receiving on VFO %s", text, "A+B" if rx == "AB" else rx)
 
     def _poll_fr(self):
+        if getattr(self, "_md_on", False) and not self._fr_on:
+            try:
+                import pythoncom
+                pythoncom.PumpWaitingMessages()       # deliver MD0; replies
+            except Exception:
+                pass
         if not self._fr_on:
             return
         try:
@@ -1212,6 +1313,7 @@ class OmniRigBackend:
 
     def close(self):
         self._fr_on = False
+        self._md_on = False
         self._omni_events = None
         self.rig = None
         self._omni = None
@@ -1286,8 +1388,15 @@ class OmniRigBackend:
                 LOG.info("omnirig: rig definition reports no frequency for VFO %s "
                          "(FreqB = 0) - 2nd VFO not available", opposite_vfo())
         name = self.mode_map.get(raw["Mode"])
+        md_on = getattr(self, "_md_on", False)
+        if md_on:
+            known = name is not None
+            self._poll_md(raw["Mode"])
+            name = self._md_mode_for(raw["Mode"], name)
         if name:
             self._pending.append(("mode", name))
+        elif md_on and (known or raw["Mode"] in (0, 1)):
+            pass                                      # waiting for the rig's MD0; answer (next poll)
         elif raw["Mode"] and raw["Mode"] not in getattr(self, "_bad_modes", set()):
             self._bad_modes = getattr(self, "_bad_modes", set()) | {raw["Mode"]}
             LOG.warning("omnirig: unknown Mode value 0x%08X (%s) - not used",
@@ -1314,6 +1423,15 @@ class OmniRigBackend:
         LOG.warning("omnirig: cannot write VFO %s frequency", vfo)
 
     def set_mode(self, mode: str) -> bool:
+        md = self.MODE_TO_MD.get(mode.lower()) if self._md_on else None
+        if md:
+            # OmniRig can only write DIG (= PKT): RTTY-LSB/-USB go straight to the rig (1.4.15)
+            try:
+                self.rig.SendCustomCommand(f"MD0{md};", 0, "")
+                self._md_next = 0.0
+                return True
+            except Exception as exc:
+                LOG.warning("omnirig: MD0%s; write failed (%s) - using DIG", md, exc)
         pm = self.to_pm.get(mode.lower())
         if pm is None:
             return False
@@ -3741,6 +3859,9 @@ CLI_OPTIONS = [
     ("--omnirig-tx-vfo", "rig", "omnirig_tx_vfo",
      dict(choices=["auto", "split", "vfo", "off"],
           help="TX VFO from OmniRig: Split (on = VFO B), Vfo (AB/BA), auto = both")),
+    ("--omnirig-mode-query", "rig", "omnirig_mode_query",
+     dict(choices=["auto", "md", "off"],
+          help="RTTY vs PKT from a Yaesu with MD0; (OmniRig only knows DIG): auto = Yaesu new CAT, md, off")),
     ("--rigctld-addr", "rig", "rigctld_addr",
      dict(help="Hamlib rigctld to connect to, HOST:PORT (e.g. 127.0.0.1:4533)")),
     ("--rigctld-start", "rig", "rigctld_start",

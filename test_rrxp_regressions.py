@@ -629,5 +629,87 @@ class RxVfoTests(unittest.TestCase):
             rrxp.set_rx_vfo(old)
 
 
+class OmniRigRttyModeTests(unittest.TestCase):
+    """1.4.15: OmniRig reports RTTY as DIG_U/DIG_L; the Yaesu MD0; reply tells RTTY and PKT apart."""
+
+    def _backend(self):
+        b = object.__new__(rrxp.OmniRigBackend)
+        b.rig_no = 1
+        b.sent = []
+        b.rig = types.SimpleNamespace(Status=b.ST_ONLINE, StatusStr="On-line",
+                                      SendCustomCommand=lambda c, n, e: b.sent.append(c))
+        b._last_status = b.ST_ONLINE
+        b._online_since = 0.0
+        b.tx_source = "off"
+        b._pending = []
+        b._fr_on = False
+        b._fr_rx = None
+        b._md_on = True
+        b._md_next = 0.0
+        b._md_mode = None
+        b._md_ts = 0.0
+        b._md_logged = None
+        b._mode_raw = None
+        b._mode_raw_ts = 0.0
+        b.mode_map = {b.PM_SSB_U: "usb", b.PM_DIG_U: "data-u", b.PM_DIG_L: "data-l"}
+        b.to_pm = {"usb": b.PM_SSB_U, "data-u": b.PM_DIG_U, "data-l": b.PM_DIG_L,
+                   "rtty": b.PM_DIG_L, "rtty-r": b.PM_DIG_U}
+        b.raw = {"FreqA": 14080000, "FreqB": 0, "Freq": 0, "Mode": b.PM_DIG_U, "Split": 0, "Vfo": 0, "Tx": 0}
+        b._prop = lambda name: b.raw[name]
+        b._debug_raw = lambda raw: None
+        return b
+
+    def _modes(self, b):
+        b.poll(False, True)
+        return [e[1] for e in b.read() if e[0] == "mode"]
+
+    def test_rtty_usb_and_lsb_from_md_reply(self):
+        b = self._backend()
+        self.assertEqual(self._modes(b), [])            # DIG: wait for the rig's answer
+        self.assertIn("MD0;", b.sent)
+        b._on_custom_reply(1, "MD0;", "MD09;")          # RTTY-USB
+        self.assertEqual(self._modes(b), ["rtty-r"])
+        b.raw["Mode"] = b.PM_DIG_L
+        self.assertEqual(self._modes(b), [])
+        b._on_custom_reply(1, "MD0;", "MD06;")          # RTTY-LSB
+        self.assertEqual(self._modes(b), ["rtty"])
+        b.raw["Mode"] = b.PM_DIG_U
+        self._modes(b)
+        b._on_custom_reply(1, "MD0;", "MD0C;")          # PKT-USB stays data-u
+        self.assertEqual(self._modes(b), ["data-u"])
+        b.raw["Mode"] = b.PM_SSB_U                      # not DIG: OmniRig's mode, no waiting
+        self.assertEqual(self._modes(b), ["usb"])
+
+    def test_set_rtty_mode_sends_md(self):
+        b = self._backend()
+        self.assertTrue(b.set_mode("rtty-r"))
+        self.assertTrue(b.set_mode("rtty"))
+        self.assertEqual(b.sent, ["MD09;", "MD06;"])
+        b._md_on = False                                 # no MD support: falls back to DIG
+        b.rig.Mode = 0
+        self.assertTrue(b.set_mode("rtty-r"))
+        self.assertEqual(b.rig.Mode, b.PM_DIG_U)
+
+    def test_rtty_request_not_dropped_as_sdr_echo(self):
+        old_state, old_w = dict(rrxp._state), rrxp.MODE_WRITABLE
+        try:
+            rrxp.MODE_WRITABLE = False
+            for cur, req in (("data-u", "rtty-r"), ("usb", "rtty-r"), ("data-l", "rtty"), ("lsb", "rtty")):
+                rrxp.set_state(mode=cur)
+                rrxp.request_mode(req, "rigctl")
+                self.assertEqual(rrxp.get_state()["mode"], req, f"{cur} -> {req}")
+            rrxp.set_state(mode="rtty-r")
+            rrxp.request_mode("usb", "http")         # SDR echo in USB while the rig is in RTTY-USB: ignored
+            self.assertEqual(rrxp.get_state()["mode"], "rtty-r")
+            self.assertEqual((rrxp.sdr_mode("rtty-r"), rrxp.sdr_mode("rtty")), ("usb", "lsb"))
+        finally:
+            rrxp._state.clear(); rrxp._state.update(old_state); rrxp.MODE_WRITABLE = old_w
+
+    def test_md_reply_other_rig_ignored(self):
+        b = self._backend()
+        b._on_custom_reply(2, "MD0;", "MD09;")
+        self.assertIsNone(b._md_mode)
+
+
 if __name__ == "__main__":
     unittest.main()

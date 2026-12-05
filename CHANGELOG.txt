@@ -1,5 +1,17 @@
 RRXP communicator - change log
 ==============================
+1.4.15  2026-12-05
+- OmniRig: RTTY-USB and RTTY-LSB on the rig were reported as DATA-U/DATA-L
+  (OmniRig only knows DIG). On a Yaesu (FTDX-9000/10/101, FT-991/891/710/950/
+  2000) the communicator now asks the rig with MD0; and reports RTTY / RTTY-R
+  (= RTTY-LSB / RTTY-USB) next to DATA-U/DATA-L. Setting RTTY from RRXP or a
+  client sends MD06; / MD09; to the rig (OmniRig could only set DIG).
+  New option omnirig_mode_query = auto | md | off.
+- A request for RTTY-R from DATA-U (or RTTY from DATA-L, USB, LSB) was dropped
+  as an "SDR echo"; RTTY requests now always go to the rig.
+- SDR demodulator for RTTY corrected: RTTY (RTTY-LSB) = LSB, RTTY-R
+  (RTTY-USB) = USB (was swapped).
+
 1.4.14  2026-12-03
 - Update check: a check that fails at start (no internet yet, GitHub busy or
   rate limit) is retried every 2 minutes (hourly after an hour). Before, one
