@@ -1541,7 +1541,7 @@ class Api:
             return {}
 
     def set_mode(self, mode):
-        return self._post("/set", {"mode": mode})
+        return self._post("/set", {"mode": mode, "source": "gui"})
 
     def set_vfo(self, vfo):
         return self._post("/config", {"write_vfo": vfo})

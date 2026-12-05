@@ -1,5 +1,10 @@
 RRXP communicator - change log
 ==============================
+1.4.16  2026-12-05
+- Dashboard: RTTY and PKT mode buttons (PKT = packet/data on USB, DATA-U /
+  PKT-USB). Dashboard mode buttons now always reach the rig: before, a mode
+  that sounds the same on the SDR (USB -> PKT) was dropped as an SDR echo.
+
 1.4.15  2026-12-05
 - OmniRig: RTTY-USB and RTTY-LSB on the rig were reported as DATA-U/DATA-L
   (OmniRig only knows DIG). On a Yaesu (FTDX-9000/10/101, FT-991/891/710/950/

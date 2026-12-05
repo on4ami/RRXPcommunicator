@@ -365,7 +365,7 @@ def request_mode(mode: str, source: str) -> bool:
         return False
     # CW/CW-R and RTTY/RTTY-R are distinct rig modes even when they share
     # an SDR demodulator. Never suppress those transitions as SDR echoes.
-    if source not in ("tmate2", "n1mm"):
+    if source not in ("tmate2", "n1mm", "gui"):
         # An SDR never asks for RTTY, so a request for RTTY(-R) is always meant (1.4.15: DATA-U ->
         # RTTY-R was dropped as an "SDR echo" because both are heard in USB).
         reverse_pair = (
@@ -2728,7 +2728,12 @@ class _Handler(BaseHTTPRequestHandler):
                 else:
                     carrier = f - cw_offset_hz(use_mode) / 1000.0
                     request_active_freq(int(round(carrier * 1000)), "http")
-            if isinstance(m, str) and ACCEPT_CLIENT_MODE:
+            if isinstance(m, str) and payload.get("source") == "gui":
+                # Dashboard mode button (1.4.16): an explicit choice, any rig mode
+                # (also RTTY and PKT/DATA-U), never treated as an SDR echo.
+                if m.lower() in MODE_NAMES:
+                    request_mode(m.lower(), "gui")
+            elif isinstance(m, str) and ACCEPT_CLIENT_MODE:
                 internal = SDR_TO_INTERNAL.get(m.lower())
                 if internal:
                     request_mode(internal, "http")

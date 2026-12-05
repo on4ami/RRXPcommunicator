@@ -711,5 +711,31 @@ class OmniRigRttyModeTests(unittest.TestCase):
         self.assertIsNone(b._md_mode)
 
 
+
+class DashboardModeButtonTests(unittest.TestCase):
+    """1.4.16: dashboard RTTY and PKT buttons reach the rig."""
+
+    def setUp(self):
+        while not rrxp._commands.empty():
+            rrxp._commands.get_nowait()
+
+    def test_pkt_from_usb_is_not_an_sdr_echo(self):
+        rrxp.set_state(freq_khz=14_074.0, mode="usb")
+        with mock.patch.object(rrxp, "MODE_WRITABLE", True):
+            self.assertTrue(rrxp.request_mode("data-u", "gui"))
+        self.assertEqual(rrxp._commands.get_nowait()["mode"], "data-u")
+
+    def test_sdr_usb_echo_still_ignored_in_data_mode(self):
+        rrxp.set_state(freq_khz=14_074.0, mode="data-u")
+        with mock.patch.object(rrxp, "MODE_WRITABLE", True):
+            self.assertFalse(rrxp.request_mode("usb", "http"))
+
+    def test_gui_buttons_present(self):
+        from pathlib import Path
+        html = (Path(rrxp.__file__).resolve().parent / "rrxp_gui.html").read_text(encoding="utf-8")
+        self.assertIn("mode('rtty')", html)
+        self.assertIn("mode('data-u')", html)
+
+
 if __name__ == "__main__":
     unittest.main()
