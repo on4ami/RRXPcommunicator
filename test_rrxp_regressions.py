@@ -690,6 +690,13 @@ class OmniRigRttyModeTests(unittest.TestCase):
         self.assertTrue(b.set_mode("rtty-r"))
         self.assertEqual(b.rig.Mode, b.PM_DIG_U)
 
+    def test_set_pkt_mode_sends_md(self):
+        # 1.4.17: PKT-L / PKT-U straight to the rig (FTDX-9000: 8 = PKT-L, C = PKT-U)
+        b = self._backend()
+        self.assertTrue(b.set_mode("data-l"))
+        self.assertTrue(b.set_mode("data-u"))
+        self.assertEqual(b.sent, ["MD08;", "MD0C;"])
+
     def test_rtty_request_not_dropped_as_sdr_echo(self):
         old_state, old_w = dict(rrxp._state), rrxp.MODE_WRITABLE
         try:
@@ -733,8 +740,8 @@ class DashboardModeButtonTests(unittest.TestCase):
     def test_gui_buttons_present(self):
         from pathlib import Path
         html = (Path(rrxp.__file__).resolve().parent / "rrxp_gui.html").read_text(encoding="utf-8")
-        self.assertIn("mode('rtty')", html)
-        self.assertIn("mode('data-u')", html)
+        for m in ("rtty", "rtty-r", "data-l", "data-u"):
+            self.assertIn(f"mode('{m}')", html)
 
 
 if __name__ == "__main__":

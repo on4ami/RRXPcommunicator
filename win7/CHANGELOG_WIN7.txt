@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.17-win7.1  2026-12-05
+- same as 1.4.17: RTTY-L/U and PKT-L/U on the dashboard, PKT written with MD08;/MD0C; on Yaesu
+
 1.4.16-win7.1  2026-12-05
 - same as 1.4.16: RTTY and PKT mode buttons on the dashboard
 

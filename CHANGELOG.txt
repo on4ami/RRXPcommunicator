@@ -1,5 +1,14 @@
 RRXP communicator - change log
 ==============================
+1.4.17  2026-12-05
+- Dashboard: RTTY-L, RTTY-U, PKT-L and PKT-U mode buttons (instead of RTTY
+  and PKT); the VFO boxes show these names too (RTTY-LSB/RTTY-USB and
+  PKT-LSB/PKT-USB as on the radio).
+- OmniRig on Yaesu (MD0; on): PKT-L and PKT-U are written to the rig as
+  MD08; / MD0C;. OmniRig itself only knows DIG, and the FTDX-9000V5_safe rig
+  file sent MD0D; for DIG_L, which is not an FTDX-9000 mode.
+- omnirig/FTDX-9000V5_safe.ini: pmDIG_L now sends MD08; (PKT-L).
+
 1.4.16  2026-12-05
 - Dashboard: RTTY and PKT mode buttons (PKT = packet/data on USB, DATA-U /
   PKT-USB). Dashboard mode buttons now always reach the rig: before, a mode

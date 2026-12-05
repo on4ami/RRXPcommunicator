@@ -1204,7 +1204,9 @@ class OmniRigBackend:
     MD_TO_MODE = {"1": "lsb", "2": "usb", "3": "cw", "4": "fm", "5": "am", "6": "rtty",
                   "7": "cw-r", "8": "data-l", "9": "rtty-r", "A": "fm", "B": "fm",
                   "C": "data-u", "D": "am"}
-    MODE_TO_MD = {"rtty": "6", "rtty-r": "9"}
+    # RTTY and PKT go straight to the rig: OmniRig only knows DIG, and rig files differ in
+    # what they send for it (FTDX-9000V5_safe sent MD0D; for DIG_L, not a valid FTDX-9000 mode)
+    MODE_TO_MD = {"rtty": "6", "rtty-r": "9", "data-l": "8", "data-u": "C"}
     MD_RIGS = ("FTDX", "FT-DX", "FT DX", "FT-2000", "FT2000", "FT-950", "FT950", "FT-991", "FT991",
                "FT-891", "FT891", "FT-710", "FT710", "FT-5000", "FT5000", "FT-3000", "FT3000")
 

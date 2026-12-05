@@ -651,8 +651,8 @@ class DashboardModeButtonTests(unittest.TestCase):
     def test_gui_buttons_present(self):
         from pathlib import Path
         html = (Path(rrxp.__file__).resolve().parent / "rrxp_gui.html").read_text(encoding="utf-8")
-        self.assertIn("mode('rtty')", html)
-        self.assertIn("mode('data-u')", html)
+        for m in ("rtty", "rtty-r", "data-l", "data-u"):
+            self.assertIn(f"mode('{m}')", html)
 
 
 if __name__ == "__main__":

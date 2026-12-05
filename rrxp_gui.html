@@ -135,7 +135,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
         <div class="modes">
           <button class="btn sec" onclick="mode('lsb')">LSB</button><button class="btn sec" onclick="mode('usb')">USB</button>
           <button class="btn sec" onclick="mode('cw')">CW</button><button class="btn sec" onclick="mode('cw-r')">CW-R</button><button class="btn sec" onclick="mode('am')">AM</button>
-          <button class="btn sec" onclick="mode('fm')">FM</button><button class="btn sec" title="RTTY (FSK, LSB side)" onclick="mode('rtty')">RTTY</button><button class="btn sec" title="packet / data on USB (PKT-USB, DATA-U)" onclick="mode('data-u')">PKT</button>
+          <button class="btn sec" onclick="mode('fm')">FM</button><button class="btn sec" title="RTTY on LSB (FSK, RTTY-LSB)" onclick="mode('rtty')">RTTY-L</button><button class="btn sec" title="RTTY on USB (FSK-R, RTTY-USB)" onclick="mode('rtty-r')">RTTY-U</button><button class="btn sec" title="packet / digital on LSB (PKT-LSB, DATA-L)" onclick="mode('data-l')">PKT-L</button><button class="btn sec" title="packet / digital on USB (PKT-USB, DATA-U: FT8, ...)" onclick="mode('data-u')">PKT-U</button>
         </div>
         <span class="lbl">Band</span>
         <div id="bands"></div>
@@ -371,7 +371,7 @@ function updVfos(s){const act=(s.vfo||'A').toUpperCase();actVfo=act;
   const set=(s.tx_vfo_set||'AUTO').toUpperCase(),tx=(set==='A'||set==='B')?set:((s.vfo_tx||act).toUpperCase());
   document.documentElement.style.setProperty('--txc',s.tx_color||'#c62828');
   $('vboxA').classList.toggle('tx',tx==='A');$('vboxB').classList.toggle('tx',tx==='B');
-  const rx=(s.vfo_rx||act).toUpperCase(),m=(s.mode||'').toUpperCase(),rx1=rx.charAt(0);
+  const rx=(s.vfo_rx||act).toUpperCase(),m0=(s.mode||'').toUpperCase(),m=MODE_LBL[m0]||m0,rx1=rx.charAt(0);
   if(m)vfoModes[rx1]=m;
   for(const v of ['A','B']){const b=$('vbox'+v),e=$('mode'+v);b.classList.toggle('rx',rx.includes(v));
     e.textContent=vfoModes[v]||'-';e.classList.toggle('old',rx1!==v);
@@ -379,6 +379,8 @@ function updVfos(s){const act=(s.vfo||'A').toUpperCase();actVfo=act;
   $('modeFor').textContent='VFO '+rx1;
   $('vboxA').title=$('vboxB').title='RX VFO: '+(rx.length>1?'A+B (dual receive)':rx)+(s.rx_known?' (from the rig)':' (= active VFO)')+' / TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
 const vfoModes={};
+// rig mode names as on the radio (1.4.17): RTTY = RTTY-LSB, RTTY-R = RTTY-USB, DATA = PKT
+const MODE_LBL={'RTTY':'RTTY-L','RTTY-R':'RTTY-U','DATA-U':'PKT-U','DATA-L':'PKT-L'};
 async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
 async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
 const BANDS=[['160',1840],['80',3650],['60',5357],['40',7066],['30',10120],['20',14200],['17',18120],['15',21200],['12',24940],['10',28500]];
