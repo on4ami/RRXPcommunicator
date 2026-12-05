@@ -1221,7 +1221,9 @@ class OmniRigBackend:
             return
         now = time.monotonic()
         if raw_mode != self._mode_raw:
-            self._mode_raw, self._mode_raw_ts = raw_mode, now
+            # perf_counter: time.monotonic() ticks in ~16 ms steps on Windows with Python 3.8,
+            # so a mode change and an older MD0; reply could get the same time stamp
+            self._mode_raw, self._mode_raw_ts = raw_mode, time.perf_counter()
             self._md_next = 0.0                       # mode changed: ask the rig right away
         if now >= self._md_next:
             # quicker while the mode is DIG (RTTY or PKT?), otherwise just a slow check
@@ -1260,7 +1262,7 @@ class OmniRigBackend:
             text = self._as_text(reply).strip()
             mode = self.MD_TO_MODE.get(text[3:4].upper()) if text.startswith("MD0") else None
             if mode:
-                self._md_mode, self._md_ts = mode, time.monotonic()
+                self._md_mode, self._md_ts = mode, time.perf_counter()
                 if text != self._md_logged:
                     self._md_logged = text
                     LOG.info("omnirig: rig answers %s -> mode %s", text, mode.upper())
@@ -1409,7 +1411,7 @@ class OmniRigBackend:
     def set_mode(self, mode: str) -> bool:
         if self._md_on:
             # an MD0; answer from before this write is stale: wait for a fresh one
-            self._mode_raw_ts, self._md_next = time.monotonic(), 0.0
+            self._mode_raw_ts, self._md_next = time.perf_counter(), 0.0
         md = self.MODE_TO_MD.get(mode.lower()) if self._md_on else None
         if md:
             # OmniRig can only write DIG (= PKT): RTTY-LSB/-USB go straight to the rig (1.4.15)
