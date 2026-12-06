@@ -584,6 +584,14 @@ const F=[
   ['main_reverse','Reverse main dial','yn',null,'yes when clockwise tunes down'],
   ['e1_reverse','Reverse E1','yn'],['e2_reverse','Reverse E2 (CW pitch)','yn'],
   ['backlight','Backlight R,G,B','txt'],['contrast','Contrast (0-15)','num']]},
+ {t:'Icom RC-28',s:'rc28',f:[
+  ['enabled','RC-28 enabled','yn',null,'plug it in at any time; the dial uses the TMate2 step'],
+  ['tx','TRANSMIT button','sel',['lock','vfo_b','fine','step_up','step_down','step_cycle','mode_cycle','lsb','usb','cw','cw-r','am','fm','rtty','rtty-r','data-u','data-l','none'],'lock = dial lock; the TX LED also lights while the rig transmits (the RC-28 does not key the rig)'],
+  ['f1','F-1 button','sel',['lock','vfo_b','fine','step_up','step_down','step_cycle','mode_cycle','lsb','usb','cw','cw-r','am','fm','rtty','rtty-r','data-u','data-l','none'],'step_cycle = next step size'],
+  ['f2','F-2 button','sel',['lock','vfo_b','fine','step_up','step_down','step_cycle','mode_cycle','lsb','usb','cw','cw-r','am','fm','rtty','rtty-r','data-u','data-l','none'],'vfo_b = dial tunes the 2nd VFO (LED on)'],
+  ['reverse','Reverse dial','yn'],
+  ['acceleration','Acceleration from (counts)','num',null,'0 = off; lower = sooner big jumps'],
+  ['fine_divisor','Fine: step divided by','num']]},
  {t:'SDR / CW',s:'sdr',f:[['cw_pitch','CW pitch (Hz)','num'],['cw_offset','Apply CW offset to SDR','yn']]},
  {t:'DX cluster',s:'dxcluster',f:[
   ['enabled','DX cluster enabled','yn'],['host','Cluster host','txt'],['port','Cluster port','num'],

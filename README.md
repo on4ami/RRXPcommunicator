@@ -25,7 +25,7 @@ Rig <-> RRXPV2 koppeling (rigctl via WebSocket `ws://127.0.0.1:4531`, rigctld TC
 
 ## Bestanden
 `rrxp_communicator.py` (engine), `rrxp_version.py`, `rrxp_credentials.py`, `rrxp_wsjtx_log.py`, `dxcluster_client.py`,
-`tmate2_display.py`, `tmate2_display_driver.py`, `requirements.txt`, `rrxp_communicator.example.ini`,
+`tmate2_display.py`, `tmate2_display_driver.py`, `rc28_controller.py` (Icom RC-28), `requirements.txt`, `rrxp_communicator.example.ini`,
 `CHANGELOG.txt`, `RELEASE_NOTES_1.4.0.md`. Installatie: `py -m pip install -r requirements.txt`.
 
 ## Configuratie

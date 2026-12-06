@@ -25,7 +25,7 @@ function Fail($m) { Write-Host "[build] ERROR: $m" -ForegroundColor Red; exit 1 
 # ---- required source files ---------------------------------------------------
 $sources = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py",
              "rrxp_credentials.py", "rrxp_wsjtx_log.py",
-             "tmate2_display.py", "tmate2_display_driver.py", "rrxp_communicator.default.ini",
+             "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.default.ini",
              "rrxp_communicator.spec", "requirements.txt", "requirements-build.txt",
              "rrxp_communicator.ico")
 foreach ($f in $sources) { if (-not (Test-Path $f)) { Fail "missing source file: $f" } }
@@ -94,7 +94,7 @@ if (-not (Test-Path "userscripts\rrxp_sdr_sync.user.js")) {
 
 # ---- 4. quick checks + PyInstaller -----------------------------------------------
 Info "syntax check"
-& $VPy -m py_compile rrxp_communicator.py rrxp_version.py dxcluster_client.py rrxp_credentials.py rrxp_wsjtx_log.py tmate2_display.py tmate2_display_driver.py
+& $VPy -m py_compile rrxp_communicator.py rrxp_version.py dxcluster_client.py rrxp_credentials.py rrxp_wsjtx_log.py tmate2_display.py tmate2_display_driver.py rc28_controller.py
 if ($LASTEXITCODE -ne 0) { Fail "syntax error in the sources" }
 
 Info "running PyInstaller"

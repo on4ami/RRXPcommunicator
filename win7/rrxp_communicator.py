@@ -38,6 +38,7 @@ port 12060.
 Threads (each owns exactly one resource):
   * rig_worker  : ONLY thread that talks to the rig backend.
   * tmate_loop  : ONLY thread on the TMate2 USB HID device.
+  * rc28_loop   : ONLY thread on the Icom RC-28 USB HID encoder.
   * HTTP server : /freq /set /events /config for the Tampermonkey userscripts,
                   /install for the one-click browser-script install.
   * rigctld TCP : hamlib rigctld protocol.
@@ -75,6 +76,7 @@ from urllib.parse import urlparse, parse_qs
 import serial
 
 from tmate2_display_driver import TMate2Display
+from rc28_controller import RC28, RC28Controller, ACTIONS as RC28_ACTIONS
 from dxcluster_client import DXClusterClient
 
 from rrxp_version import __version__, VERSION_DATE
@@ -371,7 +373,7 @@ def request_mode(mode: str, source: str) -> bool:
     # Only an SDR echo is suppressed: SDR pages (userscripts, rigctld SDR programs) only know
     # USB/LSB/CW/AM/FM. A data/RTTY mode, or a request from an RRXP page (ws-cat) is always
     # a real request (1.4.15: RTTY -> DATA-U from RRXPV2 was dropped).
-    if (source not in ("tmate2", "n1mm", "gui") and not source.startswith("ws-cat")
+    if (source not in ("tmate2", "rc28", "n1mm", "gui") and not source.startswith("ws-cat")
             and mode not in ("data-u", "data-l", "rtty", "rtty-r")):
         # An SDR never asks for RTTY, so a request for RTTY(-R) is always meant (1.4.15: DATA-U ->
         # RTTY-R was dropped as an "SDR echo" because both are heard in USB).
@@ -2456,13 +2458,13 @@ def tmate_loop(display: TMate2Display, stop: threading.Event, refresh_hz: float,
         close()
 
 
-def _cycle_mode():
+def _cycle_mode(source: str = "tmate2"):
     cur = get_state()["mode"]
     try:
         idx = MODE_CYCLE.index(cur)
     except ValueError:
         idx = -1
-    request_mode(MODE_CYCLE[(idx + 1) % len(MODE_CYCLE)], "tmate2")
+    request_mode(MODE_CYCLE[(idx + 1) % len(MODE_CYCLE)], source)
 
 
 def _handle_tmate_event(e: dict):
@@ -2490,6 +2492,121 @@ def _handle_tmate_event(e: dict):
             _cycle_mode()
         elif control == "e2_push":
             LOG.info("CW pitch reset -> %+d Hz (INI default)", reset_pitch())
+
+
+# --------------------------------------------------------------------------- #
+# Icom RC-28 remote encoder (1.4.19) - see rc28_controller.py
+#   knob   tunes the active VFO (or the 2nd VFO, action vfo_b) with the
+#          shared step (the same step as the TMate2 main dial)
+#   TX/F1/F2  actions from [rc28] tx / f1 / f2
+#   LEDs   LINK = connected, TX = rig transmits or the TX button's toggle,
+#          F1/F2 = their toggle (lock / vfo_b / fine) or a short flash
+# --------------------------------------------------------------------------- #
+_rc28_target = {"hz": None, "until": 0.0}
+
+
+def cycle_step() -> int:
+    """Next step size, back to the smallest after the largest."""
+    global _step_index, _step_flash_until
+    _step_index = (_step_index + 1) % len(STEP_SIZES)
+    _step_flash_until = time.monotonic() + STEP_FLASH_S
+    return current_step_hz()
+
+
+def rc28_tune(delta_hz: int) -> None:
+    """Move the active VFO by delta_hz. Fast turns build on the last target,
+    not on a rig readback that may still show the old frequency."""
+    now = time.monotonic()
+    cur = int(round((get_state().get("freq_khz") or 0) * 1000))
+    base = _rc28_target["hz"] if (_rc28_target["hz"] and now < _rc28_target["until"]) else cur
+    if not base:
+        return
+    hz = max(0, base + int(delta_hz))
+    _rc28_target.update(hz=hz, until=now + 1.0)
+    set_state(freq_khz=hz / 1000.0)
+    _commands.put({"action": "active_freq", "hz": hz, "prev_hz": cur or None})
+
+
+def rc28_tune_b(delta_hz: int) -> None:
+    _commands.put({"action": "opp_delta", "delta": int(delta_hz), "step": 1})
+
+
+def rc28_hooks() -> dict:
+    return {
+        "tune": rc28_tune,
+        "tune_b": rc28_tune_b,
+        "step": current_step_hz,
+        "bump_step": lambda d: LOG.info("RC-28 step -> %d Hz", bump_step(d)),
+        "cycle_step": lambda: LOG.info("RC-28 step -> %d Hz", cycle_step()),
+        "cycle_mode": lambda: _cycle_mode("rc28"),
+        "set_mode": lambda m: request_mode(m, "rc28"),
+        "tx": lambda: bool(get_state().get("tx")),
+        "step_flash": lambda: time.monotonic() < _step_flash_until,
+    }
+
+
+def make_rc28_controller(cfg) -> "RC28Controller":
+    sec = cfg["rc28"] if cfg.has_section("rc28") else {}
+    actions = {}
+    for key, default in (("tx", "lock"), ("f1", "step_cycle"), ("f2", "vfo_b")):
+        act = (sec.get(key, default) or default).strip().lower()
+        if act not in RC28_ACTIONS:
+            LOG.warning("[rc28] %s = %s unknown - using %s (choices: %s)",
+                        key, act, default, " ".join(RC28_ACTIONS))
+            act = default
+        actions[key] = act
+    reverse = cfg.getboolean("rc28", "reverse", fallback=False)
+    accel = cfg.getint("rc28", "acceleration", fallback=3)
+    fine = cfg.getint("rc28", "fine_divisor", fallback=10)
+    LOG.info("RC-28: TX = %s, F-1 = %s, F-2 = %s%s", actions["tx"], actions["f1"],
+             actions["f2"], ", dial reversed" if reverse else "")
+    return RC28Controller(rc28_hooks(), actions, reverse=reverse,
+                          accel_threshold=accel, fine_divisor=fine)
+
+
+def rc28_loop(cfg, stop: threading.Event) -> None:
+    """ONLY thread on the RC-28. Waits for the device and reconnects after
+    it was unplugged, so the RC-28 may be plugged in at any time."""
+    ctrl = make_rc28_controller(cfg)
+    vid = int(cfg.get("rc28", "vid", fallback="0x0C26"), 0)
+    pid = int(cfg.get("rc28", "pid", fallback="0x001E"), 0)
+    dev = RC28(vid, pid)
+    waiting_logged = False
+    next_try = 0.0
+    while not stop.is_set():
+        try:
+            if not dev.connected:
+                now = time.monotonic()
+                if now < next_try:
+                    time.sleep(0.1)
+                    continue
+                next_try = now + 3.0
+                if not dev.open():
+                    if not waiting_logged:
+                        LOG.info("RC-28 not found (USB %04X:%04X) - waiting for it", vid, pid)
+                        waiting_logged = True
+                    continue
+                waiting_logged = False
+                LOG.info("RC-28 connected")
+            for e in dev.poll():
+                if e["type"] == "firmware":
+                    LOG.info("RC-28 firmware %s", e["text"] or "?")
+                    continue
+                LOG.debug("rc28 %s", e)
+                ctrl.handle(e)
+            dev.set_leds(**ctrl.leds())
+            time.sleep(0.005)
+        except ImportError as exc:
+            LOG.error("RC-28 support needs hidapi (py -m pip install hidapi): %s", exc)
+            return
+        except (OSError, IOError, ValueError) as exc:
+            LOG.warning("RC-28 disconnected (%s)", exc)
+            dev.close(leds_off=False)
+            next_try = time.monotonic() + 1.0
+        except Exception as exc:
+            LOG.error("RC-28 loop error: %s", exc)
+            time.sleep(0.5)
+    dev.close()
 
 
 # --------------------------------------------------------------------------- #
@@ -3970,6 +4087,10 @@ CLI_OPTIONS = [
      dict(action=BooleanOptionalAction, help="invert E1 direction")),
     ("--e2-reverse", "tmate2", "e2_reverse",
      dict(action=BooleanOptionalAction, help="invert E2 (CW pitch) direction")),
+    ("--rc28", "rc28", "enabled", dict(action=BooleanOptionalAction,
+                                      help="Icom RC-28 remote encoder")),
+    ("--rc28-reverse", "rc28", "reverse",
+     dict(action=BooleanOptionalAction, help="invert the RC-28 dial direction")),
     ("--cw-pitch", "sdr", "cw_pitch", dict(type=int)),
     ("--cw-offset", "sdr", "cw_offset", dict(action=BooleanOptionalAction)),
 ]
@@ -3997,9 +4118,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
               "http": ap.add_argument_group("servers"),
               "rigctld": None, "wsrigctl": None, "n1mm": None,
               "dxcluster": ap.add_argument_group("DX cluster"),
-              "tmate2": ap.add_argument_group("TMate2 / SDR"), "sdr": None}
+              "tmate2": ap.add_argument_group("TMate2 / RC-28 / SDR"), "sdr": None,
+              "rc28": None}
     groups["rigctld"] = groups["wsrigctl"] = groups["n1mm"] = groups["http"]
-    groups["sdr"] = groups["tmate2"]
+    groups["sdr"] = groups["rc28"] = groups["tmate2"]
     for opt, section, key, kw in CLI_OPTIONS:
         kw = dict(kw)
         kw.setdefault("help", f"[{section}] {key}")
@@ -4124,6 +4246,10 @@ def main() -> int:
              *("reversed" if enc_signs[n] < 0 else "normal" for n in ("main", "e1", "e2")))
     if display is not None:
         threading.Thread(target=tmate_loop, args=(display, stop, refresh_hz, enc_signs),
+                         daemon=True).start()
+
+    if cfg.getboolean("rc28", "enabled", fallback=True):
+        threading.Thread(target=rc28_loop, args=(cfg, stop), name="rc28",
                          daemon=True).start()
 
     rig_servers = start_rigctl_servers(cfg)

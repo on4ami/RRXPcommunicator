@@ -73,7 +73,7 @@ if ($Source) {
     $src = Join-Path $out "source"
     New-Item -ItemType Directory -Force -Path $src | Out-Null
     foreach ($f in @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py",
-                     "dxcluster_client.py", "tmate2_display.py", "tmate2_display_driver.py",
+                     "dxcluster_client.py", "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py",
                      "test_rrxp_regressions.py", "rrxp_communicator.spec", "rrxp_gui.spec",
                      "requirements.txt", "requirements-build.txt", "requirements-gui.txt",
                      "rrxp_communicator.default.ini", "rrxp_communicator.example.ini",

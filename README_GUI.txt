@@ -18,7 +18,7 @@ PAGES
              receivers, grouped by type and sorted by location
   Map        Zoomable world map with all receivers as coloured pins
   Settings   Audio output, external browser, website logins, rig backend,
-             TMate2, CW pitch, DX cluster, servers, public receiver list
+             TMate2, Icom RC-28, CW pitch, DX cluster, servers, public receiver list
              addresses; raw INI editor
   Browser    Bookmarks and "open any address" in the built-in browser
   Log        Live engine log, filter, follow, copy, save to file

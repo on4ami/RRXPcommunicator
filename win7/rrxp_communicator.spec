@@ -49,7 +49,7 @@ print(f"[spec] icon: {ICON}")
 
 hiddenimports = [
     "rrxp_version", "rrxp_credentials", "rrxp_wsjtx_log", "dxcluster_client",
-    "tmate2_display", "tmate2_display_driver",   # tmate2_display is loaded via importlib
+    "tmate2_display", "tmate2_display_driver", "rc28_controller",   # tmate2_display is loaded via importlib
     "hid", "bitstruct", "serial", "serial.tools.list_ports",
     "pythoncom", "pywintypes", "win32com", "win32com.client",   # backend = omnirig
 ]
