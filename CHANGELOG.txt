@@ -1,5 +1,17 @@
 RRXP communicator - change log
 ==============================
+1.4.19  2026-12-06
+- Icom RC-28 remote encoder (USB, no driver): the dial tunes the rig (and so
+  the SDR windows) with the same step as the TMate2 main dial; fast spins
+  accelerate. TRANSMIT, F-1 and F-2 get an action from the new [rc28]
+  section or Settings > Icom RC-28: lock, vfo_b (dial tunes the 2nd VFO),
+  fine, step_up, step_down, step_cycle, mode_cycle or a mode.
+  Defaults: TRANSMIT = dial lock, F-1 = next step, F-2 = 2nd VFO.
+  LEDs: LINK = connected, F-1/F-2/TX = their toggle (or a short flash), and
+  TX also lights while the rig reports transmit. The RC-28 never keys the rig.
+  Plug it in or out at any time; the engine reconnects by itself.
+  New file rc28_controller.py; new options --rc28 / --rc28-reverse.
+
 1.4.18  2026-12-05
 - Mode set from RRXPV2 often jumped back to the rig's old mode: OmniRig keeps
   reporting the old mode for a while after a write. The new mode is now kept

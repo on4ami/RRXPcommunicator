@@ -749,5 +749,59 @@ class DashboardModeButtonTests(unittest.TestCase):
             self.assertIn(f"mode('{m}')", html)
 
 
+class RC28Tests(unittest.TestCase):
+    """Icom RC-28 (1.4.19): dial tunes from the last target, INI actions, step cycle."""
+
+    def setUp(self):
+        while not rrxp._commands.empty():
+            rrxp._commands.get_nowait()
+        rrxp._rc28_target.update(hz=None, until=0.0)
+        rrxp.set_state(freq_khz=7074.0)
+
+    def _drain(self):
+        out = []
+        while not rrxp._commands.empty():
+            out.append(rrxp._commands.get_nowait())
+        return out
+
+    def test_fast_turns_build_on_last_target(self):
+        rrxp.rc28_tune(10)
+        rrxp.rc28_tune(10)
+        rrxp.rc28_tune(-5)
+        hz = [c["hz"] for c in self._drain() if c["action"] == "active_freq"]
+        self.assertEqual(hz, [7_074_010, 7_074_020, 7_074_015])
+        self.assertEqual(rrxp.get_state()["freq_khz"], 7074.015)
+
+    def test_second_vfo_delta(self):
+        rrxp.rc28_tune_b(50)
+        self.assertEqual(self._drain(), [{"action": "opp_delta", "delta": 50, "step": 1}])
+
+    def test_cycle_step_wraps(self):
+        old = rrxp._step_index
+        try:
+            rrxp._step_index = len(rrxp.STEP_SIZES) - 1
+            self.assertEqual(rrxp.cycle_step(), rrxp.STEP_SIZES[0])
+        finally:
+            rrxp._step_index = old
+
+    def test_ini_actions_and_unknown_fallback(self):
+        cfg = configparser.ConfigParser()
+        cfg.read_dict({"rc28": {"tx": "usb", "f1": "bogus", "reverse": "yes"}})
+        with self.assertLogs(rrxp.LOG, "WARNING"):
+            ctrl = rrxp.make_rc28_controller(cfg)
+        self.assertEqual(ctrl.actions, {"tx": "usb", "f1": "step_cycle", "f2": "vfo_b"})
+        self.assertEqual(ctrl.sign, -1)
+
+    def test_rc28_mode_request_reaches_rig(self):
+        old = rrxp.MODE_WRITABLE
+        try:
+            rrxp.MODE_WRITABLE = True
+            rrxp.set_state(mode="data-u")
+            self.assertTrue(rrxp.request_mode("usb", "rc28"))
+        finally:
+            rrxp.MODE_WRITABLE = old
+            self._drain()
+
+
 if __name__ == "__main__":
     unittest.main()

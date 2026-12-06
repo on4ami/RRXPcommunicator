@@ -29,7 +29,7 @@ function Fail($m) { Write-Host "[build-win7] ERROR: $m" -ForegroundColor Red; ex
 
 $sources = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py",
              "rrxp_credentials.py", "rrxp_wsjtx_log.py",
-             "tmate2_display.py", "tmate2_display_driver.py", "rrxp_communicator.default.ini",
+             "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.default.ini",
              "rrxp_communicator.spec", "requirements-win7.txt", "rrxp_communicator.ico")
 if (-not $NoGui) { $sources += @("rrxp_gui.py", "rrxp_gui.html", "rrxp_gui.spec") }
 foreach ($f in $sources) { if (-not (Test-Path $f)) { Fail "missing source file: $f" } }
@@ -91,7 +91,7 @@ foreach ($f in @("format.py", "names.py", "layout.py")) {
 
 # ---- 4. checks + PyInstaller ----------------------------------------------------
 Info "syntax check with Python 3.8"
-$pyfiles = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py", "rrxp_credentials.py", "rrxp_wsjtx_log.py", "tmate2_display.py", "tmate2_display_driver.py")
+$pyfiles = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py", "rrxp_credentials.py", "rrxp_wsjtx_log.py", "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py")
 if (-not $NoGui) { $pyfiles += "rrxp_gui.py" }
 & $VPy -m py_compile @pyfiles
 if ($LASTEXITCODE -ne 0) { Fail "syntax error in the sources" }
@@ -127,7 +127,7 @@ Copy-Item "dist\rrxp_communicator.exe", "rrxp_communicator.ico" $rel
 Copy-Item "rrxp_communicator.default.ini" (Join-Path $rel "rrxp_communicator.default.ini")
 if (-not $NoGui) { Copy-Item "dist\rrxp_gui.exe" $rel }
 foreach ($f in @("install_win7.bat", "make_shortcut.vbs", "README_WIN7.txt", "CHANGELOG_WIN7.txt",
-                 "..\README.md", "..\README.txt", "..\README_GUI.txt", "..\README_HRD_IP.txt", "..\CHANGELOG.txt", "..\RELEASE_NOTES_1.4.18.md")) {
+                 "..\README.md", "..\README.txt", "..\README_GUI.txt", "..\README_HRD_IP.txt", "..\CHANGELOG.txt", "..\RELEASE_NOTES_1.4.19.md")) {
     if (Test-Path $f) { Copy-Item $f $rel }
 }
 if (Test-Path "userscripts") { Copy-Item -Recurse "userscripts" $rel }

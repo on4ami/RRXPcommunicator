@@ -1,11 +1,11 @@
-RRXP communicator 1.4.18
+RRXP communicator 1.4.19
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
 central ws/wss frontend access.
 
 Bridge between the rig (OmniRig / Ham Radio Deluxe IP server / HRD virtual
-port / Kenwood / Yaesu / Icom serial / Icom LAN / Hamlib rigctld), the ELAD TMate2, SDR web
+port / Kenwood / Yaesu / Icom serial / Icom LAN / Hamlib rigctld), the ELAD TMate2, the Icom RC-28, SDR web
 pages (WebSDR, KiwiSDR, Web-888, OpenWebRX, UberSDR, RRXP receiver),
 rigctld clients (WSJT-X, fldigi) and a DX cluster.
 
@@ -27,7 +27,7 @@ PORTS (all 127.0.0.1 by default - no firewall rule needed)
   7373  outgoing to the DX cluster
 
 INSTALL ON A TARGET PC (no Python needed)
-  1. Unzip RRXP_communicator_1.4.18.zip to a temporary folder
+  1. Unzip RRXP_communicator_1.4.19.zip to a temporary folder
   2. install.bat          console program, INI, shortcuts
        install.bat -Target D:\RRXP     other folder
        install.bat -Firewall           (as administrator) only for LAN access
@@ -51,6 +51,8 @@ INSTALL ON A TARGET PC (no Python needed)
 INI (rrxp_communicator.ini in the install folder)
   [rig]        backend = omnirig | hrdip | hrd | kenwood | yaesu | icom | icomtcp | rigctld
   [tmate2]     enabled, step_hz, main_reverse / e1_reverse / e2_reverse
+  [rc28]       Icom RC-28: enabled, tx / f1 / f2 button actions, reverse,
+               acceleration, fine_divisor (see ICOM RC-28 below)
   [sdr]        cw_pitch, cw_offset
   [rigctld]    rigctld server 4532, allow_ptt (default no)
   [wsrigctl]   CAT WebSocket /proxy + /cat/status + /spots on 4531,
@@ -86,6 +88,25 @@ BUILD (source folder, Python 3.11-3.13 64-bit)
                               MANIFEST.txt and SHA256SUMS.txt
   Version: rrxp_version.py; history: CHANGELOG.txt
   Documents: docs_gen\guide.js / whatis.js (node, package "docx")
+
+ICOM RC-28 REMOTE ENCODER (new in 1.4.19)
+  Plug the RC-28 into a USB port (no driver, no RS-BA1 needed). The engine
+  finds it within a few seconds, also when it is plugged in later, and the
+  LINK LED lights. Close RS-BA1 Remote Utility or wfview first if they use it.
+  Dial      tunes the active VFO with the TMate2 step (Settings > TMate2 >
+            Start step); the SDR windows follow. Fast spins take bigger jumps
+            ([rc28] acceleration = 0 turns that off).
+  Buttons   Settings > Icom RC-28 (INI [rc28] tx / f1 / f2):
+              lock        dial lock (LED on while locked)
+              vfo_b       dial tunes the 2nd VFO (LED on)
+              fine        step / fine_divisor, e.g. 10 Hz -> 1 Hz (LED on)
+              step_up / step_down / step_cycle   change the step
+              mode_cycle  LSB -> USB -> CW -> DATA-U
+              lsb usb cw cw-r am fm rtty rtty-r data-u data-l   set that mode
+              none
+            Default: TRANSMIT = lock, F-1 = step_cycle, F-2 = vfo_b.
+  TX LED    also lights while the rig reports transmit (OmniRig and backends
+            that report TX). The RC-28 never keys the rig.
 
 MORE
   README_GUI.txt                              control panel reference
