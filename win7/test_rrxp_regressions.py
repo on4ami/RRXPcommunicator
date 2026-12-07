@@ -792,6 +792,26 @@ class RC28Tests(unittest.TestCase):
         self.assertEqual(ctrl.actions, {"tx": "usb", "f1": "step_cycle", "f2": "vfo_b"})
         self.assertEqual(ctrl.sign, -1)
 
+    def test_rc28_mode_cycle_includes_cw_r(self):
+        old = rrxp.MODE_WRITABLE
+        try:
+            rrxp.MODE_WRITABLE = True
+            seen = []
+            rrxp.set_state(mode="usb")
+            for _ in range(5):
+                rrxp.rc28_hooks()["cycle_mode"]()
+                seen.append(rrxp.get_state()["mode"])
+            self.assertEqual(seen, ["cw", "cw-r", "data-u", "lsb", "usb"])
+            modes = [c["mode"] for c in self._drain() if c["action"] == "set_mode"]
+            self.assertEqual(modes, seen)
+        finally:
+            rrxp.MODE_WRITABLE = old
+            self._drain()
+
+    def test_omnirig_cw_and_cw_r(self):
+        self.assertEqual(rrxp.OmniRigBackend.PM_CW_U, 0x00800000)
+        self.assertEqual(rrxp.OmniRigBackend.PM_CW_L, 0x01000000)
+
     def test_rc28_mode_request_reaches_rig(self):
         old = rrxp.MODE_WRITABLE
         try:

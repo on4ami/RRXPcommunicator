@@ -113,6 +113,8 @@ RLOG = logging.getLogger("rigctl")
 # Internal mode names used everywhere in the bridge:
 #   lsb usb cw cw-r am fm rtty rtty-r data-u data-l
 MODE_CYCLE = ("lsb", "usb", "cw", "data-u")
+# RC-28 mode_cycle also steps through CW-R (OmniRig CW_L, Kenwood/Yaesu MD7, Icom 0x07)
+RC28_MODE_CYCLE = ("lsb", "usb", "cw", "cw-r", "data-u")
 KEY_MODES = {"f1": "lsb", "f2": "usb", "f3": "cw", "f4": "data-u"}
 STEP_SIZES = (1, 10, 50, 100, 500, 1000, 5000)
 
@@ -2458,13 +2460,13 @@ def tmate_loop(display: TMate2Display, stop: threading.Event, refresh_hz: float,
         close()
 
 
-def _cycle_mode(source: str = "tmate2"):
+def _cycle_mode(source: str = "tmate2", cycle: tuple = MODE_CYCLE):
     cur = get_state()["mode"]
     try:
-        idx = MODE_CYCLE.index(cur)
+        idx = cycle.index(cur)
     except ValueError:
         idx = -1
-    request_mode(MODE_CYCLE[(idx + 1) % len(MODE_CYCLE)], source)
+    request_mode(cycle[(idx + 1) % len(cycle)], source)
 
 
 def _handle_tmate_event(e: dict):
@@ -2538,7 +2540,7 @@ def rc28_hooks() -> dict:
         "step": current_step_hz,
         "bump_step": lambda d: LOG.info("RC-28 step -> %d Hz", bump_step(d)),
         "cycle_step": lambda: LOG.info("RC-28 step -> %d Hz", cycle_step()),
-        "cycle_mode": lambda: _cycle_mode("rc28"),
+        "cycle_mode": lambda: _cycle_mode("rc28", RC28_MODE_CYCLE),
         "set_mode": lambda m: request_mode(m, "rc28"),
         "tx": lambda: bool(get_state().get("tx")),
         "step_flash": lambda: time.monotonic() < _step_flash_until,
