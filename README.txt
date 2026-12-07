@@ -101,7 +101,7 @@ ICOM RC-28 REMOTE ENCODER (new in 1.4.19)
               vfo_b       dial tunes the 2nd VFO (LED on)
               fine        step / fine_divisor, e.g. 10 Hz -> 1 Hz (LED on)
               step_up / step_down / step_cycle   change the step
-              mode_cycle  LSB -> USB -> CW -> DATA-U
+              mode_cycle  LSB -> USB -> CW -> CW-R -> DATA-U (OmniRig CW_U / CW_L)
               lsb usb cw cw-r am fm rtty rtty-r data-u data-l   set that mode
               none
             Default: TRANSMIT = lock, F-1 = step_cycle, F-2 = vfo_b.

@@ -5,7 +5,8 @@ RRXP communicator - change log
   the SDR windows) with the same step as the TMate2 main dial; fast spins
   accelerate. TRANSMIT, F-1 and F-2 get an action from the new [rc28]
   section or Settings > Icom RC-28: lock, vfo_b (dial tunes the 2nd VFO),
-  fine, step_up, step_down, step_cycle, mode_cycle or a mode.
+  fine, step_up, step_down, step_cycle, mode_cycle (LSB, USB, CW, CW-R,
+  DATA-U; with OmniRig CW = CW_U, CW-R = CW_L) or a mode.
   Defaults: TRANSMIT = dial lock, F-1 = next step, F-2 = 2nd VFO.
   LEDs: LINK = connected, F-1/F-2/TX = their toggle (or a short flash), and
   TX also lights while the rig reports transmit. The RC-28 never keys the rig.
