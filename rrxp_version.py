@@ -5,5 +5,5 @@ Bump __version__ for every release and add an entry to CHANGELOG.txt.
   MINOR  new feature (backend, option, endpoint)
   PATCH  bug fix
 """
-__version__ = "1.4.19"
-VERSION_DATE = "2026-12-06"
+__version__ = "1.4.20"
+VERSION_DATE = "2026-12-08"

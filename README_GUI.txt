@@ -37,6 +37,11 @@ are always allowed. (off) = the old behaviour. Only one page at a time can
 use the WinKeyer; close other programs that hold the port. Only in the
 built-in browser, not in an external Chrome/Edge.
 
+ZOOM IN THE BUILT-IN BROWSER (new in 1.4.20)
+Ctrl + and Ctrl - (also on the numeric keypad) zoom a browser window in and
+out, Ctrl 0 goes back to 100 %, Ctrl + mouse wheel zooms too. The zoom level
+is remembered per site and used again the next time that site is opened.
+
 VERSION CHECK
   At startup the GUI checks the latest stable GitHub release in the background.
   The Dashboard lets you download and verify a newer release, then install it

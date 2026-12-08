@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.20-win7.1  2026-12-08
+- same as 1.4.20: Ctrl + / Ctrl - / Ctrl 0 zoom in the built-in browser, zoom level remembered per site
+
 1.4.19-win7.1  2026-12-06
 - same as 1.4.19: Icom RC-28 remote encoder support (dial, TRANSMIT/F-1/F-2 actions, LEDs)
 

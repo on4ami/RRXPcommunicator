@@ -361,6 +361,54 @@ def validate_window_geometry(geometry: dict | None, default=(100, 80, 1400, 900)
     return {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
 
 
+# --------------------------------------------------------------------------- #
+# Zoom in the built-in browser windows (1.4.20)
+# --------------------------------------------------------------------------- #
+# pywebview turns the WebView2 browser accelerator keys off (outside --devtools),
+# and that also blocks Ctrl+/Ctrl-. Ctrl+mouse wheel still works. The keys are
+# handled here instead, and the zoom level is remembered per site.
+ZOOM_LEVELS = (0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75,
+               2.0, 2.5, 3.0, 4.0, 5.0)
+_ZOOM_IN_KEYS = (187, 107)      # Keys.Oemplus ('=' / '+'), Keys.Add (numpad +)
+_ZOOM_OUT_KEYS = (189, 109)     # Keys.OemMinus, Keys.Subtract (numpad -)
+_ZOOM_RESET_KEYS = (48, 96)     # Keys.D0, Keys.NumPad0
+
+
+def valid_zoom(value, default=1.0) -> float:
+    """A saved zoom factor, limited to the range WebView2 accepts here."""
+    try:
+        z = float(value)
+    except (TypeError, ValueError):
+        return default
+    if z != z:                  # NaN
+        return default
+    return round(min(max(z, ZOOM_LEVELS[0]), ZOOM_LEVELS[-1]), 3)
+
+
+def next_zoom(current, direction: int) -> float:
+    """Next browser zoom level: direction +1 = in, -1 = out, 0 = 100 %."""
+    if not direction:
+        return 1.0
+    cur = valid_zoom(current)
+    if direction > 0:
+        return next((z for z in ZOOM_LEVELS if z > cur + 0.005), ZOOM_LEVELS[-1])
+    return next((z for z in reversed(ZOOM_LEVELS) if z < cur - 0.005), ZOOM_LEVELS[0])
+
+
+def zoom_key_direction(keycode: int, ctrl: bool, alt: bool = False):
+    """Ctrl + / Ctrl - / Ctrl 0 (also on the numeric keypad) -> +1 / -1 / 0.
+    Ctrl+Alt (= AltGr) is left alone. None = not a zoom key."""
+    if not ctrl or alt:
+        return None
+    if keycode in _ZOOM_IN_KEYS:
+        return 1
+    if keycode in _ZOOM_OUT_KEYS:
+        return -1
+    if keycode in _ZOOM_RESET_KEYS:
+        return 0
+    return None
+
+
 def _read_window_geometries() -> dict:
     try:
         data = json.loads(WINDOW_GEOMETRY_PATH.read_text(encoding="utf-8"))
@@ -1510,6 +1558,7 @@ class Api:
         self._geometry_lock = threading.Lock()
         self._geometry_timers: dict[str, threading.Timer] = {}
         self._geometry_handlers: dict[int, tuple] = {}
+        self._zoom_handlers: dict[int, tuple] = {}
 
     def info(self):
         return {"version": __version__, "date": VERSION_DATE, "ini": str(INI_PATH),
@@ -2407,7 +2456,7 @@ class Api:
         return form, None
 
     def _native_setup(self, w, login=None, audio_label="", allow_media=False,
-                      winkeyer_js="") -> dict:
+                      winkeyer_js="", zoom_key="") -> dict:
         """On the window's UI thread: basic-auth answer, microphone permission
         and the audio script injected at document creation in every frame."""
         res = {"core": False, "auth": False, "audio": False, "perm": False, "winkeyer": False}
@@ -2501,6 +2550,8 @@ class Api:
                         self.audio_js(audio_label)))
                 if winkeyer_js:
                     step("winkeyer", lambda: core.AddScriptToExecuteOnDocumentCreatedAsync(winkeyer_js))
+                if zoom_key:
+                    step("zoom", lambda: self._attach_zoom(w, control, zoom_key))
 
             res["header"] = False
             err = {}
@@ -2541,6 +2592,69 @@ class Api:
                         f" devices={d.get('devices')} errors={d.get('errors')}")
                 except Exception:
                     self.engine.add(f"[audio] {w.title}: {r}")
+
+    # ---- zoom (1.4.20) ----------------------------------------------------------
+    @staticmethod
+    def _browser_zoom_key(url: str) -> str:
+        """One zoom level per site, shared by the main and 2nd-VFO windows."""
+        return "zoom:" + hashlib.sha256(origin(url).encode("utf-8")).hexdigest()[:16]
+
+    def _load_zoom(self, key: str) -> float:
+        with self._geometry_lock:
+            return valid_zoom(_read_window_geometries().get(key))
+
+    def _write_zoom(self, key: str, zoom: float) -> None:
+        try:
+            with self._geometry_lock:
+                data = _read_window_geometries()
+                if abs(zoom - 1.0) < 0.001:
+                    data.pop(key, None)
+                else:
+                    data[key] = valid_zoom(zoom)
+                _write_window_geometries(data)
+                self._geometry_timers.pop(key, None)
+        except Exception as exc:
+            self.engine.add(f"[gui] zoom level not saved for {key}: {exc}")
+
+    def _schedule_zoom_save(self, key: str, zoom: float, delay=0.8) -> None:
+        with self._geometry_lock:
+            previous = self._geometry_timers.pop(key, None)
+            if previous is not None:
+                previous.cancel()
+            timer = threading.Timer(delay, self._write_zoom, args=(key, zoom))
+            timer.daemon = True
+            self._geometry_timers[key] = timer
+            timer.start()
+
+    def _attach_zoom(self, w, control, key: str) -> None:
+        """On the UI thread: restore the site's zoom level, handle Ctrl +/-/0 and
+        save every change (keys and Ctrl+mouse wheel)."""
+        saved = self._load_zoom(key)
+        if abs(saved - 1.0) >= 0.001:
+            control.ZoomFactor = saved
+            self.engine.add(f"[gui] {w.title}: zoom {round(saved * 100)} %")
+
+        def on_key(_sender, e):
+            try:
+                d = zoom_key_direction(int(e.KeyCode), bool(e.Control), bool(e.Alt))
+                if d is None:
+                    return
+                control.ZoomFactor = next_zoom(float(control.ZoomFactor), d)
+                e.Handled = True
+                e.SuppressKeyPress = True
+            except Exception as exc:
+                self.engine.add(f"[gui] zoom key error: {exc}")
+
+        def on_zoom(_sender, _args):
+            try:
+                self._schedule_zoom_save(key, float(control.ZoomFactor))
+            except Exception as exc:
+                self.engine.add(f"[gui] zoom change error: {exc}")
+
+        control.KeyDown += on_key
+        control.ZoomFactorChanged += on_zoom
+        # Keep the delegates alive for pythonnet.
+        self._zoom_handlers[id(w)] = (control, on_key, on_zoom)
 
     def _browser_geometry_key(self, url: str, second=False) -> str:
         role = "second" if second else "main"
@@ -2647,6 +2761,7 @@ class Api:
         def on_browser_closed():
             self._save_geometry_now(geometry_key, w, (640, 420))
             self._geometry_handlers.pop(id(w), None)
+            self._zoom_handlers.pop(id(w), None)
             self.windows.pop(id(w), None)
             self.win_second.pop(id(w), None)
         w.events.closed += on_browser_closed
@@ -2656,7 +2771,8 @@ class Api:
                 state["ready"] = True
                 self._attach_geometry_events(geometry_key, w, (640, 420))
                 wk_js = self.winkeyer_js()
-                res = self._native_setup(w, login, label, allow_media=bool(label), winkeyer_js=wk_js)
+                res = self._native_setup(w, login, label, allow_media=bool(label), winkeyer_js=wk_js,
+                                         zoom_key=self._browser_zoom_key(url))
                 if wk_js:
                     self.engine.add(f"[gui] {w.title}: WinKeyer via RRXP communicator on "
                                     f"{self._winkeyer_port()}"
