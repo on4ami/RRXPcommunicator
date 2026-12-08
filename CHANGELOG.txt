@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.20  2026-12-08
+- Zoom in the built-in browser windows: Ctrl + / Ctrl - (also on the
+  numeric keypad) zoom in and out in steps, Ctrl 0 resets to 100 %, and
+  Ctrl + mouse wheel keeps working. The keys were blocked because pywebview
+  turns the browser shortcut keys off. The zoom level is remembered per site
+  (rrxp_gui_windows.json) and restored when the site is opened again.
+
 1.4.19  2026-12-06
 - Icom RC-28 remote encoder (USB, no driver): the dial tunes the rig (and so
   the SDR windows) with the same step as the TMate2 main dial; fast spins
