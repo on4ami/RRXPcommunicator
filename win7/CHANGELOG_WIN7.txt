@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.21-win7.1  2026-12-09
+- same as 1.4.21: mode changes from RRXP pages always reach the rig (also with
+  'SDR pages may change mode' off)
+
 1.4.20-win7.1  2026-12-08
 - same as 1.4.20: Ctrl + / Ctrl - / Ctrl 0 zoom in the built-in browser, zoom level remembered per site
 

@@ -1,5 +1,13 @@
 RRXP communicator - change log
 ==============================
+1.4.21  2026-12-09
+- Mode changes on an RRXP page (RRXPV2, k9ay.rrxp.be ...) did not reach the
+  rig when 'SDR pages may change mode' (accept_client_mode) was off: the page
+  got RPRT 0, nothing was written, and the next rig poll put the page back on
+  the rig's mode. Band/frequency changes did work. RRXP pages (CAT WebSocket)
+  now always change the mode, like the dashboard buttons; the setting only
+  applies to SDR pages and rigctld programs (they are now logged when ignored).
+
 1.4.20  2026-12-08
 - Zoom in the built-in browser windows: Ctrl + / Ctrl - (also on the
   numeric keypad) zoom in and out in steps, Ctrl 0 resets to 100 %, and

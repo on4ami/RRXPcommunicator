@@ -823,5 +823,38 @@ class RC28Tests(unittest.TestCase):
             self._drain()
 
 
+class RrxpPageModeTests(unittest.TestCase):
+    """1.4.21: mode from an RRXP page (CAT WebSocket) reached the rig only with
+    accept_client_mode = yes; with 'no' the page got RPRT 0 and nothing happened."""
+
+    def _drain(self):
+        out = []
+        while True:
+            try:
+                out.append(rrxp._commands.get_nowait())
+            except Exception:
+                return out
+
+    def _run(self, source, accept):
+        old = (rrxp.MODE_WRITABLE, rrxp.ACCEPT_CLIENT_MODE)
+        try:
+            rrxp.MODE_WRITABLE, rrxp.ACCEPT_CLIENT_MODE = True, accept
+            self._drain()
+            rrxp.set_state(mode="cw-r")
+            self.assertEqual(rrxp.Rigctl(False, source).execute(";M LSB 0"),
+                             "set_mode: LSB 0;RPRT 0\n")
+            return [c["mode"] for c in self._drain() if c["action"] == "set_mode"]
+        finally:
+            rrxp.MODE_WRITABLE, rrxp.ACCEPT_CLIENT_MODE = old
+            rrxp.set_state(mode="usb")
+
+    def test_rrxp_page_mode_reaches_rig_even_with_client_mode_off(self):
+        self.assertEqual(self._run("ws-cat-1", False), ["lsb"])
+
+    def test_rigctld_client_still_respects_client_mode_off(self):
+        self.assertEqual(self._run("rigctld", False), [])
+        self.assertEqual(self._run("rigctld", True), ["lsb"])
+
+
 if __name__ == "__main__":
     unittest.main()

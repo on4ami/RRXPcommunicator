@@ -3030,8 +3030,13 @@ class Rigctl:
                 m = FROM_HAMLIB.get(args[0].upper())
                 if m is None:
                     return RPRT_EINVAL
-                if ACCEPT_CLIENT_MODE:
+                # 1.4.21: an RRXP page (CAT WebSocket, ws-cat-N) is the operator's own
+                # choice and always reaches the rig, like the GUI mode buttons.
+                # accept_client_mode only gates SDR programs on the rigctld port.
+                if ACCEPT_CLIENT_MODE or self.source.startswith("ws-cat"):
                     request_mode(m, self.source)
+                else:
+                    RLOG.debug("%s: mode %s ignored (accept_client_mode = no)", self.source, m.upper())
                 return RPRT_OK
             if cmd == "v":
                 return f"VFO{ACTIVE_VFO}\n"
