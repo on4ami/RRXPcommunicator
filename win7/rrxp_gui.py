@@ -214,6 +214,23 @@ def zoom_key_direction(keycode: int, ctrl: bool, alt: bool = False):
     return None
 
 
+# Hard refresh (1.4.22): Ctrl+F5 and Ctrl+Shift+R reload the page without the
+# cache, like Edge/Chrome. Plain F5 is not taken: it stays with the page
+# (contest F-keys), the same as the other browser shortcuts.
+_HARD_RELOAD_F5 = 116           # Keys.F5
+_HARD_RELOAD_R = 82             # Keys.R
+
+
+def hard_reload_key(keycode: int, ctrl: bool, shift: bool = False, alt: bool = False) -> bool:
+    """True for Ctrl+F5 (with or without Shift) and Ctrl+Shift+R.
+    Ctrl+Alt (= AltGr) and plain F5 are left alone."""
+    if not ctrl or alt:
+        return False
+    if keycode == _HARD_RELOAD_F5:
+        return True
+    return keycode == _HARD_RELOAD_R and shift
+
+
 def _read_window_geometries() -> dict:
     try:
         data = json.loads(WINDOW_GEOMETRY_PATH.read_text(encoding="utf-8"))
@@ -2195,6 +2212,11 @@ class Api:
 
         def on_key(_sender, e):
             try:
+                if hard_reload_key(int(e.KeyCode), bool(e.Control), bool(e.Shift), bool(e.Alt)):
+                    e.Handled = True
+                    e.SuppressKeyPress = True
+                    self._hard_reload(w, control)
+                    return
                 d = zoom_key_direction(int(e.KeyCode), bool(e.Control), bool(e.Alt))
                 if d is None:
                     return
@@ -2214,6 +2236,43 @@ class Api:
         control.ZoomFactorChanged += on_zoom
         # Keep the delegates alive for pythonnet.
         self._zoom_handlers[id(w)] = (control, on_key, on_zoom)
+
+    # ---- hard refresh (1.4.22) --------------------------------------------------
+    def _hard_reload(self, w, control) -> None:
+        """On the UI thread: reload the page and ignore the cache (= Ctrl+F5 in
+        Edge/Chrome). Uses the DevTools call Page.reload(ignoreCache); a plain
+        Reload() is the fallback when that is not available."""
+        core = control.CoreWebView2
+        if core is None:
+            return
+        try:
+            core.CallDevToolsProtocolMethodAsync("Page.reload", '{"ignoreCache":true}')
+            self.engine.add(f"[gui] {w.title}: hard refresh (cache ignored)")
+        except Exception as exc:
+            core.Reload()
+            self.engine.add(f"[gui] {w.title}: normal reload, hard refresh not available: {exc}")
+
+    def hard_reload_browsers(self):
+        """Browser tab button: hard refresh of every open browser window."""
+        n = 0
+        for wid, w in list(self.windows.items()):
+            if wid not in self.win_second:          # only the browser windows
+                continue
+            try:
+                from System import Action                            # pythonnet
+                form, control = self._webview_control(w)
+                if control is None:
+                    continue
+                target = control if getattr(control, "InvokeRequired", False) else form
+                fn = Action(lambda w=w, control=control: self._hard_reload(w, control))
+                if getattr(target, "InvokeRequired", False):
+                    target.Invoke(fn)
+                else:
+                    fn()
+                n += 1
+            except Exception as exc:
+                self.engine.add(f"[gui] hard refresh failed for {w.title}: {exc}")
+        return n
 
     def _browser_geometry_key(self, url: str, second=False) -> str:
         role = "second" if second else "main"

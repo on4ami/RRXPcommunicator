@@ -42,6 +42,12 @@ Ctrl + and Ctrl - (also on the numeric keypad) zoom a browser window in and
 out, Ctrl 0 goes back to 100 %, Ctrl + mouse wheel zooms too. The zoom level
 is remembered per site and used again the next time that site is opened.
 
+HARD REFRESH IN THE BUILT-IN BROWSER (new in 1.4.22)
+Ctrl+F5 or Ctrl+Shift+R reloads the page and ignores the cache, so a page or
+script that changed on the server is fetched again. The Browser tab button
+"Hard refresh open windows" does this for every open browser window. Plain F5
+still goes to the page (contest F-keys) and is not used by the browser.
+
 VERSION CHECK
   At startup the GUI checks the latest stable GitHub release in the background.
   The Dashboard lets you download and verify a newer release, then install it
