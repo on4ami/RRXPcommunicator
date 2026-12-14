@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.22  2026-12-14
+- Hard refresh in the built-in browser windows: Ctrl+F5 and Ctrl+Shift+R
+  reload the page without the cache (like Edge/Chrome), so an old cached
+  page or script is fetched again. Browser tab: new button "Hard refresh
+  open windows" does the same for every open browser window. Plain F5 is
+  not taken and still goes to the page (contest F-keys).
+
 1.4.21  2026-12-09
 - Mode changes on an RRXP page (RRXPV2, k9ay.rrxp.be ...) did not reach the
   rig when 'SDR pages may change mode' (accept_client_mode) was off: the page

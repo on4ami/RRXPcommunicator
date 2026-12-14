@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.22-win7.1  2026-12-14
+- same as 1.4.22: Ctrl+F5 / Ctrl+Shift+R hard refresh (cache ignored) in the built-in browser,
+  "Hard refresh open windows" button on the Browser tab
+
 1.4.21-win7.1  2026-12-09
 - same as 1.4.21: mode changes from RRXP pages always reach the rig (also with
   'SDR pages may change mode' off)
