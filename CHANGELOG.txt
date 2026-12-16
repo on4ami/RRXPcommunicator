@@ -5,6 +5,8 @@ RRXP communicator - change log
   and https://beverages.rrxp.be (the default bookmarks since 1.4.23), so a
   fresh install connects CAT, saved logins and the WSJT-X log on those pages
   without editing the INI. An existing rrxp_communicator.ini is not changed.
+- Shipped INI defaults: backend omnirig, DX cluster on (on0dxk.dyndns.org
+  port 8000, callsign N0CALL until you set your own), TMate2 off.
 
 1.4.24  2026-12-16
 - The engine now starts by itself after launch: the Dashboard shows "Engine

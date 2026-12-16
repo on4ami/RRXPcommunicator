@@ -10,7 +10,7 @@
 
   The package never contains your own rrxp_communicator.ini, logins, sound-card
   choice, bookmarks, receiver lists, logs, backups or build folders: the INI is
-  rrxp_communicator.default.ini (backend omnirig, callsign N0CALL, cluster off).
+  rrxp_communicator.default.ini (backend omnirig, callsign N0CALL, cluster ON0DXK, TMate2 off).
   The script stops on any check that fails - nothing half-finished is zipped.
 #>
 param([switch]$NoBuild, [switch]$NoSource)

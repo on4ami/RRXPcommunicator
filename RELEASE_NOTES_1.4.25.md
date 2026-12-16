@@ -11,9 +11,16 @@ Release date: 2026-12-16
   `allowed_origins` under `[wsrigctl]` yourself (Settings in the GUI, or the INI). Write them out in full:
   `https://*.rrxp.be` covers the CAT connection, but not saved logins and the WSJT-X log.
 
+## New defaults in the shipped INI
+
+- `[rig] backend = omnirig`
+- `[dxcluster]` on: `on0dxk.dyndns.org` port `8000` (callsign stays `N0CALL`; set your own call in Settings)
+- `[tmate2] enabled = no`
+- Only for new installs; your own `rrxp_communicator.ini` is not changed.
+
 ## Windows 7
 
-Same change in 1.4.25-win7.1 (`https://beverages.rrxp.be` added; K9AY was already listed).
+Same change in 1.4.25-win7.1 (`https://beverages.rrxp.be` added, K9AY was already listed; same new defaults).
 
 ## Build
 
