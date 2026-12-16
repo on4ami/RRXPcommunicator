@@ -14,7 +14,7 @@ Release date: 2026-12-16
 ## New defaults in the shipped INI
 
 - `[rig] backend = omnirig`
-- `[dxcluster]` on: `on0dxk.dyndns.org` port `8000` (callsign stays `N0CALL`; set your own call in Settings)
+- `[dxcluster]` `on0dxk.dyndns.org` port `8000`, **off** by default: fill in your callsign in Settings, then turn it on
 - `[tmate2] enabled = no`
 - Only for new installs; your own `rrxp_communicator.ini` is not changed.
 
