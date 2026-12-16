@@ -48,6 +48,13 @@ script that changed on the server is fetched again. The Browser tab button
 "Hard refresh open windows" does this for every open browser window. Plain F5
 still goes to the page (contest F-keys) and is not used by the browser.
 
+DEFAULT BOOKMARKS (1.4.23)
+The Browser tab starts with K9AY (https://k9ay.rrxp.be), Beverages
+(https://beverages.rrxp.be) and WebSDR Twente. A bookmark list from an older
+version gets K9AY and Beverages added once and loses the old defaults RRXP
+receiver, Web-888 OO7P and Web-888 local (only when unchanged). After that the
+list is yours: deleted or added bookmarks are not touched again.
+
 VERSION CHECK
   At startup the GUI checks the latest stable GitHub release in the background.
   The Dashboard lets you download and verify a newer release, then install it
