@@ -109,6 +109,12 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
     </div>
     <div class="small" style="margin-top:5px">One click downloads, verifies, installs and restarts RRXP communicator. Your settings are kept. If the console version is installed in another folder, select it once.</div>
   </div>
+  <div class="card update-notice" id="autostartNotice" role="status" style="display:none">
+    <div class="inl"><b>Engine starts automatically in <span id="autostartSecs">30</span> s</b>
+      <button class="btn green sm" onclick="autostartNow()">&#9654; Start now</button>
+      <button class="btn sec sm" onclick="autostartCancel()">Cancel</button></div>
+    <div class="small" style="margin-top:5px">Turn this off or change the delay in Settings &gt; Dashboard (GUI).</div>
+  </div>
   <div class="card dash-engine">
     <button class="btn green" id="bStart" onclick="eng('start')">&#9654; Start</button>
     <button class="btn red" id="bStop" onclick="eng('stop')">&#9632; Stop</button>
@@ -366,6 +372,8 @@ document.querySelectorAll('nav button.nb').forEach(b=>b.onclick=()=>showPage(b.d
 $('flt').oninput=()=>{const f=$('flt').value.toLowerCase();document.querySelectorAll('#logbox div').forEach(d=>d.style.display=!f||d.textContent.toLowerCase().includes(f)?'':'none');};
 
 /* ---------------- engine ---------------- */
+async function autostartNow(){const r=await API.autostart_now();toast(r.msg);status();}
+async function autostartCancel(){const r=await API.cancel_autostart();toast(r.msg);status();}
 async function eng(a){const r=a==='stop'?await API.stop():await API[a]($('dbg').checked);toast(r.msg);status();}
 async function mode(m){const r=await API.set_mode(m);if(!r.ok)toast(r.msg);}
 function updVfos(s){const act=(s.vfo||'A').toUpperCase();actVfo=act;
@@ -408,6 +416,8 @@ async function status(){
   const st=s.running?(s.online?['running','ok']:['starting...','warn']):['stopped','bad'];
   for(const id of ['state','navstate']){$(id).textContent=st[0];$(id).className='pill '+st[1];}
   $('bStart').disabled=s.running;$('bStop').disabled=!s.running;
+  $('autostartNotice').style.display=s.autostart_in!=null?'':'none';
+  if(s.autostart_in!=null)$('autostartSecs').textContent=s.autostart_in;
   updVfos(s);
   $('vfo').textContent='VFO '+(s.vfo||'-');$('backend').textContent='backend '+(s.backend||'-');
   const p=s.ports;$('svc').innerHTML=[['Browser script / API',p.http,s.online],['rigctld (WSJT-X, fldigi)',p.rigctld,s.online],['CAT WebSocket /proxy + /spots',p.ws,s.online],['N1MM+ RadioInfo UDP',p.n1mm,s.online&&s.n1mm_enabled]]
@@ -645,7 +655,9 @@ const F=[
   ['allowed_origins','Pages allowed to use the WinKeyer','txt',null,'space separated; https://*.rrxp.be = every rrxp.be site (default); the CAT allowed origins are always allowed']]},
  {t:'Dashboard (GUI)',s:'gui',f:[
   ['tx_vfo','TX VFO','sel',['auto','A','B'],'auto = as reported by the rig (Kenwood/Yaesu CAT, HRD Split button, OmniRig Split/Vfo), otherwise the active VFO'],
-  ['tx_vfo_color','TX VFO colour','color',null,'marks the TX VFO on the dashboard']]},
+  ['tx_vfo_color','TX VFO colour','color',null,'marks the TX VFO on the dashboard'],
+  ['auto_start','Start the engine automatically after launch','yn','yes','a countdown on the Dashboard lets you start at once or cancel'],
+  ['auto_start_delay','Automatic start delay (s)','txt',null,'seconds after launch; default 30, 0 = at once']]},
  {t:'Public receiver lists (GUI)',s:'gui',f:[
   ['receiver_list_url','KiwiSDR / Web-888 list','txt',null,'empty = http://rx.linkfanel.net/kiwisdr_com.js'],
   ['rxtx_list_url','rx-tx.info list','txt',null,'empty = https://rx-tx.info/map-sdr-points'],
@@ -654,7 +666,7 @@ const F=[
 let comList=[];
 function field(sec,d){const [k,label,type,opts,hint]=d;const id=`f_${sec}_${k}`;const v=(values[sec]||{})[k]??'';const sh=(d[5]||[]).join(',');let inp;
   if(type==='sel'){const o=(opts.includes(v)||v===''?opts:[v,...opts]);inp=`<select id="${id}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;}
-  else if(type==='yn'){const y=/^(yes|true|1|on)$/i.test(v);inp=`<select id="${id}"><option ${y?'selected':''}>yes</option><option ${!y?'selected':''}>no</option></select>`;}
+  else if(type==='yn'){const y=/^(yes|true|1|on)$/i.test(v===''&&opts?opts:v);inp=`<select id="${id}"><option ${y?'selected':''}>yes</option><option ${!y?'selected':''}>no</option></select>`;}
   else if(type==='com'){const o=comList.map(c=>`<option value="${esc(c.port)}" ${c.port==v?'selected':''}>${esc(c.port)} - ${esc(c.desc)}</option>`);
     if(opts==='off')o.unshift(`<option value="" ${v===''?'selected':''}>(off)</option>`);
     if(v&&!comList.some(c=>c.port==v))o.unshift(`<option selected>${esc(v)}</option>`);inp=`<select id="${id}">${o.join('')}</select>`;}

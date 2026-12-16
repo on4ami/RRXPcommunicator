@@ -1,5 +1,13 @@
 RRXP communicator - change log
 ==============================
+1.4.24  2026-12-16
+- The engine now starts by itself after launch: the Dashboard shows "Engine
+  starts automatically in 30 s" with "Start now" and "Cancel". Pressing Start
+  or Stop also ends the countdown. Settings > Dashboard (GUI): "Start the
+  engine automatically after launch" (auto_start = yes/no, default yes) and
+  "Automatic start delay (s)" (auto_start_delay, default 30, 0 = at once).
+  After an in-app update the engine still starts at once (--autostart).
+
 1.4.23  2026-12-16
 - Default bookmarks (Browser tab) are now K9AY (https://k9ay.rrxp.be),
   Beverages (https://beverages.rrxp.be) and WebSDR Twente. RRXP receiver

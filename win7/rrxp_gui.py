@@ -351,6 +351,19 @@ def ini_read_values(text: str) -> dict:
     return out
 
 
+AUTOSTART_DEFAULT_DELAY = 30
+
+
+def autostart_settings(gui: dict) -> tuple:
+    """(enabled, delay seconds) from the [gui] section; missing = yes, 30 s."""
+    enabled = not re.fullmatch(r"(no|false|0|off)", str(gui.get("auto_start") or "yes").strip(), re.I)
+    try:
+        delay = int(float(str(gui.get("auto_start_delay") or AUTOSTART_DEFAULT_DELAY).strip()))
+    except ValueError:
+        delay = AUTOSTART_DEFAULT_DELAY
+    return enabled, max(0, min(delay, 600))
+
+
 def ini_update(text: str, values: dict) -> str:
     """Set {section: {key: value}}; existing lines edited in place (comments
     kept), missing keys added at the end of their section, missing sections
@@ -1495,6 +1508,8 @@ class Api:
         self._geometry_timers: dict[str, threading.Timer] = {}
         self._geometry_handlers: dict[int, tuple] = {}
         self._zoom_handlers: dict[int, tuple] = {}
+        self._autostart_at: Optional[float] = None   # time.time() at which the engine starts (1.4.24)
+        self._autostart_lock = threading.Lock()
 
     def info(self):
         return {"version": __version__, "date": VERSION_DATE, "ini": str(INI_PATH),
@@ -1542,6 +1557,8 @@ class Api:
     def start(self, debug=False):
         if not INI_PATH.is_file():
             return {"ok": False, "msg": f"INI not found: {INI_PATH}"}
+        with self._autostart_lock:
+            self._autostart_at = None      # a manual start replaces the countdown
         if not self.engine.running():
             # N1MM+ is UDP and deliberately uses SO_REUSEADDR/SO_BROADCAST, so
             # do not test it with the TCP port probe used for RRXP's servers.
@@ -1553,7 +1570,54 @@ class Api:
         return {"ok": True, "msg": self.engine.start(bool(debug))}
 
     def stop(self):
+        self.cancel_autostart(quiet=True)
         return {"ok": True, "msg": self.engine.stop()}
+
+    # ---- automatic start after launch (1.4.24) -----------------------------
+    def _autostart_settings(self):
+        """[gui] auto_start (default yes) and auto_start_delay (seconds, default 30)."""
+        return autostart_settings(ini_read_values(self._ini_text()).get("gui", {}))
+
+    def begin_autostart(self):
+        """Start the countdown after launch; the engine starts when it reaches 0
+        unless the user cancels it, starts the engine himself or closes the GUI."""
+        enabled, delay = self._autostart_settings()
+        if not enabled or not INI_PATH.is_file() or self.engine.running():
+            return
+        with self._autostart_lock:
+            self._autostart_at = time.time() + delay
+        self.engine.add(f"[gui] engine starts automatically in {delay} s "
+                        "(Dashboard: Start now / Cancel; Settings > Dashboard: auto start)")
+        threading.Thread(target=self._autostart_wait, daemon=True).start()
+
+    def _autostart_wait(self):
+        while not self._closing.is_set():
+            with self._autostart_lock:
+                at = self._autostart_at
+            if at is None:
+                return
+            if time.time() >= at:
+                break
+            time.sleep(0.2)
+        with self._autostart_lock:
+            due = self._autostart_at is not None
+            self._autostart_at = None
+        if not due or self._closing.is_set() or self.engine.running():
+            return
+        res = self.start()
+        self.engine.add("[gui] automatic start: " + res.get("msg", ""))
+
+    def cancel_autostart(self, quiet=False):
+        with self._autostart_lock:
+            was = self._autostart_at is not None
+            self._autostart_at = None
+        if was and not quiet:
+            self.engine.add("[gui] automatic start cancelled")
+        return {"ok": True, "msg": "automatic start cancelled" if was else "no automatic start pending"}
+
+    def autostart_now(self):
+        self.cancel_autostart(quiet=True)
+        return self.start()
 
     def restart(self, debug=False):
         self.engine.stop()
@@ -1595,7 +1659,11 @@ class Api:
         st = {"running": self.engine.running(), "uptime": 0, "freq_khz": None, "mode": None,
               "backend": None, "vfo": None, "online": False, "ports": ports,
               "exit": self.engine.last_exit, "gui_version": __version__,
-              "spots": len(self.spots), "n1mm_enabled": False}
+              "spots": len(self.spots), "n1mm_enabled": False,
+              "autostart_in": None}
+        at = self._autostart_at
+        if at is not None and not st["running"]:
+            st["autostart_in"] = max(0, math.ceil(at - time.time()))
         g = ini_read_values(self._ini_text()).get("gui", {})
         col = (g.get("tx_vfo_color") or "").strip()
         st["tx_color"] = col if re.fullmatch(r"#[0-9a-fA-F]{6}", col) else "#c62828"
@@ -2885,7 +2953,9 @@ def main() -> int:
             time.sleep(1.0)
             api._native_setup(win, allow_media=True)
         if autostart:
-            api.start()
+            api.start()           # after an update: start at once, no countdown
+        else:
+            api.begin_autostart()
     # Interne browser NIET in privemodus: anders vergeet WebView2 localStorage bij elke start
     # (WinKeyer-instellingen, logboek-UDP-poort, taal, bewaarde login ... van de RRXP-pagina).
     storage = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "RRXP communicator", "webview")
