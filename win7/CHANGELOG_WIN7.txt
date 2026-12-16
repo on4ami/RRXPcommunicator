@@ -2,7 +2,8 @@ RRXP communicator - Windows 7 edition - change log
 ===================================================
 1.4.25-win7.1  2026-12-16
 - same as 1.4.25: https://beverages.rrxp.be added to [wsrigctl] allowed_origins in
-  the shipped INI (k9ay.rrxp.be was already there)
+  the shipped INI (k9ay.rrxp.be was already there); DX cluster on (on0dxk.dyndns.org
+  port 8000), backend omnirig, TMate2 off
 
 1.4.24-win7.1  2026-12-16
 - same as 1.4.24: engine starts automatically 30 s after launch (countdown on the
