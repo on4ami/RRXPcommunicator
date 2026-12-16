@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.25-win7.1  2026-12-16
+- same as 1.4.25: https://beverages.rrxp.be added to [wsrigctl] allowed_origins in
+  the shipped INI (k9ay.rrxp.be was already there)
+
 1.4.24-win7.1  2026-12-16
 - same as 1.4.24: engine starts automatically 30 s after launch (countdown on the
   Dashboard with Start now / Cancel; [gui] auto_start, auto_start_delay)
