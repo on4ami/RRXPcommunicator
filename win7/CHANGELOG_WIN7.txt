@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.24-win7.1  2026-12-16
+- same as 1.4.24: engine starts automatically 30 s after launch (countdown on the
+  Dashboard with Start now / Cancel; [gui] auto_start, auto_start_delay)
+
 1.4.23-win7.1  2026-12-16
 - same as 1.4.23: default bookmarks K9AY and Beverages (old defaults RRXP receiver,
   Web-888 OO7P and Web-888 local removed), existing bookmark list updated once
