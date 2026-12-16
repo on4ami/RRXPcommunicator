@@ -50,6 +50,7 @@ def bundle_dir() -> Path:
 
 INI_PATH = app_dir() / "rrxp_communicator.ini"
 BOOKMARKS_PATH = app_dir() / "rrxp_gui_bookmarks.json"
+BOOKMARKS_SEEN_PATH = app_dir() / "rrxp_gui_bookmarks_seen.json"  # defaults already merged in
 WINDOW_GEOMETRY_PATH = app_dir() / "rrxp_gui_windows.json"
 RECEIVERS_PATH = app_dir() / "rrxp_gui_receivers.json"          # own receivers + recently opened
 PUBLIC_CACHE_PATH = app_dir() / "rrxp_gui_public_receivers.json"  # downloaded public lists
@@ -65,12 +66,22 @@ SOURCES = {
                 "url": "https://instances.ubersdr.org/", "ini": "ubersdr_list_url"},
 }
 
+# K9AY and Beverages are RRXP pages: they talk to the communicator over the CAT
+# WebSocket themselves, so no sync script is injected (inject False).
 DEFAULT_BOOKMARKS = [
-    {"name": "RRXP receiver", "url": "http://bev.rrxp.be:2305/", "inject": False},
-    {"name": "Web-888 OO7P", "url": "https://web888.oo7p.be/", "inject": True},
-    {"name": "Web-888 local", "url": "http://localhost:8073", "inject": True},
+    {"name": "K9AY", "url": "https://k9ay.rrxp.be", "inject": False},
+    {"name": "Beverages", "url": "https://beverages.rrxp.be", "inject": False},
     {"name": "WebSDR Twente", "url": "http://websdr.ewi.utwente.nl:8901/", "inject": True},
 ]
+# Defaults up to 1.4.22 that are no longer defaults (1.4.23).
+RETIRED_DEFAULT_BOOKMARKS = [
+    {"name": "RRXP receiver", "url": "http://bev.rrxp.be:2305/"},
+    {"name": "Web-888 OO7P", "url": "https://web888.oo7p.be/"},
+    {"name": "Web-888 local", "url": "http://localhost:8073"},
+]
+# Default URLs a bookmarks file from 1.4.22 or older already had on offer.
+LEGACY_DEFAULT_BOOKMARK_URLS = [b["url"] for b in RETIRED_DEFAULT_BOOKMARKS] + [
+    "http://websdr.ewi.utwente.nl:8901/"]
 RX_TYPES = ["WebSDR", "KiwiSDR", "Web-888", "OpenWebRX", "UberSDR", "Other"]
 SYNC_TYPES = ("WebSDR", "KiwiSDR", "Web-888", "OpenWebRX", "UberSDR")
 DEFAULT_RECEIVERS = [
@@ -80,6 +91,51 @@ DEFAULT_RECEIVERS = [
     {"type": "WebSDR", "name": "WebSDR Twente", "url": "http://websdr.ewi.utwente.nl:8901/",
      "loc": "Enschede, NL (JO32KF)", "lat": 52.2292, "lon": 6.875},
 ]
+
+
+def _bookmark_url_key(url) -> str:
+    return str(url or "").strip().rstrip("/").lower()
+
+
+def migrate_bookmarks(items, seen):
+    """Bring a saved bookmark list up to the current defaults, once.
+
+    Every default the list never had on offer is added (at the top, in the
+    default order), and a retired default is removed when its name and URL are
+    still unchanged. `seen` (rrxp_gui_bookmarks_seen.json) remembers what was
+    done, so a default the user deletes or a retired one they add back stays
+    the way they left it. A file from 1.4.22 or older has no `seen` yet.
+    Returns (items, seen, changed)."""
+    if not isinstance(seen, dict):
+        seen = {}
+    done = [str(u) for u in seen.get("defaults", LEGACY_DEFAULT_BOOKMARK_URLS)]
+    retired_done = [str(u) for u in seen.get("retired", [])]
+    done_keys = {_bookmark_url_key(u) for u in done}
+    retired_keys = {_bookmark_url_key(u) for u in retired_done}
+    have = {_bookmark_url_key(b.get("url")) for b in items if isinstance(b, dict)}
+    out = list(items)
+    changed = False
+    for r in RETIRED_DEFAULT_BOOKMARKS:
+        key = _bookmark_url_key(r["url"])
+        if key in retired_keys:
+            continue
+        keep = [b for b in out if not (isinstance(b, dict) and _bookmark_url_key(b.get("url")) == key
+                                       and str(b.get("name", "")).strip() == r["name"])]
+        out = keep
+        retired_done.append(r["url"])
+        retired_keys.add(key)
+        changed = True
+    new = []
+    for d in DEFAULT_BOOKMARKS:
+        key = _bookmark_url_key(d["url"])
+        if key in done_keys:
+            continue
+        if key not in have:
+            new.append(dict(d))
+        done.append(d["url"])
+        done_keys.add(key)
+        changed = True
+    return new + out, {"defaults": done, "retired": retired_done}, changed
 
 
 # --------------------------------------------------------------------------- #
@@ -1740,12 +1796,33 @@ class Api:
     # ---- browser -----------------------------------------------------------
     def bookmarks(self):
         try:
-            return json.loads(BOOKMARKS_PATH.read_text(encoding="utf-8"))
+            items = json.loads(BOOKMARKS_PATH.read_text(encoding="utf-8"))
         except Exception:
-            return DEFAULT_BOOKMARKS
+            items = None
+        if not isinstance(items, list):
+            return [dict(b) for b in DEFAULT_BOOKMARKS]
+        try:
+            seen = json.loads(BOOKMARKS_SEEN_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            seen = None
+        items, seen, changed = migrate_bookmarks(items, seen)
+        if changed:
+            try:
+                BOOKMARKS_PATH.write_text(json.dumps(items, indent=2), encoding="utf-8")
+                BOOKMARKS_SEEN_PATH.write_text(json.dumps(seen, indent=2), encoding="utf-8")
+                self.engine.add("[gui] bookmarks updated to the new default list")
+            except Exception as exc:
+                self.engine.add(f"[gui] bookmarks update not saved: {exc}")
+        return items
 
     def save_bookmarks(self, items):
         BOOKMARKS_PATH.write_text(json.dumps(items, indent=2), encoding="utf-8")
+        try:   # everything the user had on offer now counts as seen
+            seen = {"defaults": [b["url"] for b in DEFAULT_BOOKMARKS] + LEGACY_DEFAULT_BOOKMARK_URLS,
+                    "retired": [b["url"] for b in RETIRED_DEFAULT_BOOKMARKS]}
+            BOOKMARKS_SEEN_PATH.write_text(json.dumps(seen, indent=2), encoding="utf-8")
+        except Exception:
+            pass
         return True
 
     # ---- receivers + map ---------------------------------------------------

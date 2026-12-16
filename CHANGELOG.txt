@@ -1,5 +1,16 @@
 RRXP communicator - change log
 ==============================
+1.4.23  2026-12-16
+- Default bookmarks (Browser tab) are now K9AY (https://k9ay.rrxp.be),
+  Beverages (https://beverages.rrxp.be) and WebSDR Twente. RRXP receiver
+  (bev.rrxp.be:2305), Web-888 OO7P and Web-888 local are no longer defaults.
+  K9AY and Beverages are RRXP pages, so no sync script is injected.
+- An existing rrxp_gui_bookmarks.json is updated once: K9AY and Beverages are
+  added at the top, and the three old defaults are removed if their name and
+  URL are unchanged. Own bookmarks stay. What was done is kept in
+  rrxp_gui_bookmarks_seen.json, so a bookmark you delete or add back later
+  stays the way you left it.
+
 1.4.22  2026-12-14
 - Hard refresh in the built-in browser windows: Ctrl+F5 and Ctrl+Shift+R
   reload the page without the cache (like Edge/Chrome), so an old cached
