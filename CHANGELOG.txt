@@ -1,5 +1,11 @@
 RRXP communicator - change log
 ==============================
+1.4.25  2026-12-16
+- Shipped INI: [wsrigctl] allowed_origins now also lists https://k9ay.rrxp.be
+  and https://beverages.rrxp.be (the default bookmarks since 1.4.23), so a
+  fresh install connects CAT, saved logins and the WSJT-X log on those pages
+  without editing the INI. An existing rrxp_communicator.ini is not changed.
+
 1.4.24  2026-12-16
 - The engine now starts by itself after launch: the Dashboard shows "Engine
   starts automatically in 30 s" with "Start now" and "Cancel". Pressing Start
