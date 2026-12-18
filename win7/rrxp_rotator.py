@@ -58,6 +58,8 @@ class RotatorHub:
         self.pos_page = ""
         self.pos_ts = 0.0
         self.clients = 0
+        self.pages: dict = {}           # connection id -> direction that page listens on
+        self._conn = 0
 
     def set_target(self, az, source: str = "") -> float:
         az = norm_az(az)
@@ -75,7 +77,8 @@ class RotatorHub:
                 self._cond.wait(timeout)
             return self.seq, self.target
 
-    def report(self, az, rx: str = "", page: str = "") -> None:
+    def report(self, az, rx: str = "", page: str = "", conn: Optional[int] = None,
+               name: str = "") -> None:
         try:
             az = norm_az(az)
         except (TypeError, ValueError):
@@ -83,6 +86,9 @@ class RotatorHub:
         with self._cond:
             changed = self.pos != az or self.pos_rx != rx
             self.pos, self.pos_rx, self.pos_page, self.pos_ts = az, rx, page, time.time()
+            if conn is not None and conn in self.pages:
+                self.pages[conn].update(az=az, rx=rx, name=name, page=page or self.pages[conn]["page"],
+                                        ts=self.pos_ts)
         if changed:
             LOG.info("rotator: %s listens at %.0f deg%s", page or "RRXP page", az,
                      f" ({rx})" if rx else "")
@@ -93,6 +99,24 @@ class RotatorHub:
             if self.pos is not None:
                 return self.pos
             return self.target if self.target is not None else 0.0
+
+    def open_page(self, page: str) -> int:
+        with self._cond:
+            self._conn += 1
+            self.clients += 1
+            self.pages[self._conn] = {"page": page, "az": None, "rx": "", "name": "", "ts": 0.0}
+            return self._conn
+
+    def close_page(self, conn: int) -> None:
+        with self._cond:
+            self.clients -= 1
+            self.pages.pop(conn, None)
+
+    def page_directions(self) -> list:
+        """One entry per RRXP page open in the built-in browser:
+        {"page": "beverages.rrxp.be", "az": 135.0, "rx": "rx135", "name": "..."}"""
+        with self._cond:
+            return [dict(p) for _, p in sorted(self.pages.items())]
 
     def status(self) -> dict:
         with self._cond:
@@ -343,8 +367,8 @@ def serve_page(hub: RotatorHub, recv_frame, send_text, origin: str = "") -> None
         except OSError:
             stop.set()
 
-    with hub._cond:
-        hub.clients += 1
+    host = re.sub(r"^https?://", "", origin or "").split("/")[0]
+    conn = hub.open_page(host)
     LOG.info("rotator: RRXP page connected (%s)", origin or "no origin")
     t = threading.Thread(target=pump, name="rotator-ws", daemon=True)
     t.start()
@@ -363,11 +387,10 @@ def serve_page(hub: RotatorHub, recv_frame, send_text, origin: str = "") -> None
                 continue
             if msg.get("type") == "pos":
                 hub.report(msg.get("az"), str(msg.get("rx") or "")[:32],
-                           str(msg.get("page") or origin)[:80])
+                           str(msg.get("page") or host)[:80], conn, str(msg.get("name") or "")[:40])
             elif msg.get("type") == "log":
                 LOG.info("rotator page %s: %s", origin or "?", str(msg.get("text"))[:200])
     finally:
         stop.set()
-        with hub._cond:
-            hub.clients -= 1
+        hub.close_page(conn)
         LOG.info("rotator: RRXP page disconnected (%s)", origin or "no origin")

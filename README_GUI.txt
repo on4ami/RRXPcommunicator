@@ -45,6 +45,8 @@ https://beverages.rrxp.be or https://k9ay.rrxp.be in the built-in browser:
 every heading selects the closest receive direction on the page (Beverages
 every 45 degrees, K9AY every 90 degrees), exactly like a click on the
 compass. The program reads back the direction the page really listens on.
+The Dashboard shows the direction each RRXP page listens on (RRXP direction,
+new in 1.4.28) and the rotator ports under Services.
 Settings > Rotator turns it off or changes the ports (Save + restart engine,
 then reopen the page). Only in the built-in browser, not in Chrome/Edge.
 
