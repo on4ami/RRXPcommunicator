@@ -37,6 +37,17 @@ are always allowed. (off) = the old behaviour. Only one page at a time can
 use the WinKeyer; close other programs that hold the port. Only in the
 built-in browser, not in an external Chrome/Edge.
 
+ROTATOR FOR K9AY / BEVERAGES (new in 1.4.27)
+A logger or rotator program can turn "RRXP communicator" like a rotator. In
+that program add a rotator of type Hamlib rotctld (TCP), host 127.0.0.1,
+port 4533, or PstRotator (UDP), 127.0.0.1, port 12000. Open
+https://beverages.rrxp.be or https://k9ay.rrxp.be in the built-in browser:
+every heading selects the closest receive direction on the page (Beverages
+every 45 degrees, K9AY every 90 degrees), exactly like a click on the
+compass. The program reads back the direction the page really listens on.
+Settings > Rotator turns it off or changes the ports (Save + restart engine,
+then reopen the page). Only in the built-in browser, not in Chrome/Edge.
+
 ZOOM IN THE BUILT-IN BROWSER (new in 1.4.20)
 Ctrl + and Ctrl - (also on the numeric keypad) zoom a browser window in and
 out, Ctrl 0 goes back to 100 %, Ctrl + mouse wheel zooms too. The zoom level

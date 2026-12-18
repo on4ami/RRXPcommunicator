@@ -81,6 +81,7 @@ from dxcluster_client import DXClusterClient
 
 from rrxp_version import __version__, VERSION_DATE
 import rrxp_wsjtx_log as wsjtx_log
+import rrxp_rotator
 APP_NAME = "RRXP communicator"
 LOG = logging.getLogger("rrxp")
 RLOG = logging.getLogger("rigctl")
@@ -3171,6 +3172,7 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
     winkeyer_port: str = ""
     winkeyer_origins: set = set()
     winkeyer_opener = None            # tests: callable(port, baud, stopbits) -> serial-like
+    rotator_enabled: bool = False     # /rotator WebSocket for the RRXP pages (1.4.27)
     _wk_lock = threading.Lock()
 
     @classmethod
@@ -3500,6 +3502,40 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
                 RLOG.info("WinKeyer bridge: %s closed", port)
             self._wk_lock.release()
 
+    def _serve_rotator(self, method: str, raw_path: str, hdr: dict[str, str]) -> None:
+        """WebSocket for the RRXP pages: headings from rotctld / PstRotator
+        clients go to the page, the page reports the direction it chose (1.4.27)."""
+        if not self.rotator_enabled:
+            self._http_reply("404 Not Found", {"Content-Type": "text/plain; charset=utf-8"},
+                             b"Rotator off: set [rotator] enabled = yes in rrxp_communicator.ini\n")
+            return
+        if not self._handshake(method, raw_path, hdr, self.winkeyer_allowed()):
+            return
+        send_lock = threading.Lock()
+
+        def send_text(text: str) -> None:
+            with send_lock:
+                _ws_send(self.request, text.encode("utf-8"), 0x1)
+
+        def recv_frame():
+            while True:
+                fin, op, data = _ws_read_frame(self.request)
+                if op == 0x9:
+                    with send_lock:
+                        _ws_send(self.request, data, 0xA)
+                    continue
+                if op == 0x8:
+                    with send_lock:
+                        try:
+                            _ws_send(self.request, data[:2], 0x8)
+                        except OSError:
+                            pass
+                return fin, op, data
+        try:
+            rrxp_rotator.serve_page(rrxp_rotator.HUB, recv_frame, send_text, hdr.get("origin", ""))
+        except (ConnectionError, OSError, ValueError):
+            pass
+
     def _handshake(self, method: str, path: str, hdr: dict[str, str],
                    origins: Optional[set] = None) -> bool:
         origin = hdr.get("origin", "")
@@ -3545,6 +3581,9 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
                 return
             if path == WINKEYER_WS_PATH:
                 self._serve_winkeyer(method, raw_path, hdr)
+                return
+            if path == rrxp_rotator.ROTATOR_WS_PATH:
+                self._serve_rotator(method, raw_path, hdr)
                 return
             if path != CAT_WS_PATH:
                 self._http_reply("404 Not Found", {"Content-Type": "text/plain; charset=utf-8"},
@@ -3870,6 +3909,7 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
         _WsRigctlHandler.winkeyer_origins = {
             o.strip().rstrip("/") for o in cfg.get("winkeyer", "allowed_origins", fallback="")
             .replace(",", " ").split() if o.strip()}
+        _WsRigctlHandler.rotator_enabled = cfg.getboolean("rotator", "enabled", fallback=True)
         requested_clients = cfg.getint("wsrigctl", "max_clients",
                                        fallback=CAT_DEFAULT_CLIENTS)
         _WsRigctlHandler.max_clients = normalize_cat_client_limit(requested_clients)
@@ -3892,6 +3932,9 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
                 RLOG.info("WinKeyer bridge ws://%s:%d%s -> %s (origins: %s)", host, port,
                           WINKEYER_WS_PATH, _WsRigctlHandler.winkeyer_port,
                           ", ".join(sorted(_WsRigctlHandler.winkeyer_allowed())) or "ANY")
+            if _WsRigctlHandler.rotator_enabled:
+                RLOG.info("Rotator for the RRXP pages: ws://%s:%d%s", host, port,
+                          rrxp_rotator.ROTATOR_WS_PATH)
         except OSError as exc:
             RLOG.error("cannot open WebSocket %s:%d (%s) - close wsrigctld.exe",
                        host, port, exc)
@@ -4235,6 +4278,7 @@ def main() -> int:
                          daemon=True).start()
 
     rig_servers = start_rigctl_servers(cfg)
+    rig_servers += rrxp_rotator.start_rotator_servers(cfg)
     n1mm_service = start_n1mm_service(cfg, stop)
     _Handler.n1mm_enabled = n1mm_service is not None
 

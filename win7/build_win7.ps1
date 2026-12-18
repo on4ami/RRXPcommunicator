@@ -28,7 +28,7 @@ function Info($m) { Write-Host "[build-win7] $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "[build-win7] ERROR: $m" -ForegroundColor Red; exit 1 }
 
 $sources = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py",
-             "rrxp_credentials.py", "rrxp_wsjtx_log.py",
+             "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py",
              "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.default.ini",
              "rrxp_communicator.spec", "requirements-win7.txt", "rrxp_communicator.ico")
 if (-not $NoGui) { $sources += @("rrxp_gui.py", "rrxp_gui.html", "rrxp_gui.spec") }
@@ -91,7 +91,7 @@ foreach ($f in @("format.py", "names.py", "layout.py")) {
 
 # ---- 4. checks + PyInstaller ----------------------------------------------------
 Info "syntax check with Python 3.8"
-$pyfiles = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py", "rrxp_credentials.py", "rrxp_wsjtx_log.py", "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py")
+$pyfiles = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py", "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py", "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py")
 if (-not $NoGui) { $pyfiles += "rrxp_gui.py" }
 & $VPy -m py_compile @pyfiles
 if ($LASTEXITCODE -ne 0) { Fail "syntax error in the sources" }

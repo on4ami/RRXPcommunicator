@@ -41,7 +41,7 @@ if (-not $top -or $top.Matches[0].Groups[1].Value -ne $ver) {
 }
 
 $required = @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py", "dxcluster_client.py",
-              "rrxp_credentials.py", "rrxp_wsjtx_log.py",
+              "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py",
               "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.spec", "rrxp_gui.spec",
               "test_rrxp_regressions.py", "PACKAGE_CONTENTS.txt", "rrxp_communicator.example.ini",
               "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py",
@@ -128,7 +128,7 @@ if (-not $NoSource) {
     New-Item -ItemType Directory -Force -Path $s | Out-Null
     New-Item -ItemType Directory -Force -Path "$s\tests" | Out-Null
     foreach ($f in @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py", "dxcluster_client.py",
-                     "rrxp_credentials.py", "rrxp_wsjtx_log.py",
+                     "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py",
                      "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.spec", "rrxp_gui.spec",
                      "test_rrxp_regressions.py", "PACKAGE_CONTENTS.txt", "rrxp_communicator.example.ini",
                      "requirements.txt", "requirements-build.txt", "requirements-gui.txt",

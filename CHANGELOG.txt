@@ -1,5 +1,19 @@
 RRXP communicator - change log
 ==============================
+1.4.27  2026-12-18
+- Rotator for the K9AY / Beverages pages: a logger or rotator program can
+  turn "RRXP communicator" like a rotator, via Hamlib rotctld (TCP
+  127.0.0.1:4533) or PstRotator (UDP 127.0.0.1:12000, AZ? answered on 12001).
+  The RRXP page in the built-in browser switches to the receive direction
+  closest to the heading (Beverages 8 directions, K9AY 4), like a click on
+  its compass; only directions enabled on the site are used. rotctld "p" and
+  PstRotator "AZ?" report the direction the page really listens on.
+  New INI section [rotator] (enabled, rotctld_port, pstrotator_port, host),
+  Settings > Rotator. On by default. New module rrxp_rotator.py; WebSocket
+  ws://127.0.0.1:4531/rotator for the page ([wsrigctl] + [winkeyer]
+  allowed_origins). The rotctld server stays off when the rigctld rig backend
+  uses the same port.
+
 1.4.26  2026-12-18
 - Automatic engine start: one setting "Autostart" in Settings > Dashboard
   (GUI), INI [gui] autostart = seconds after launch (default 30, 0 = at once,
