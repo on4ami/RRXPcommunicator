@@ -863,6 +863,103 @@ def play_tone(dev: int, freq: float = 700.0, secs: float = 0.6, rate: int = 4800
     w.waveOutClose(h)
 
 
+# --------------------------------------------------------------------------- #
+# Rotator for the K9AY / Beverages pages (1.4.27)
+# --------------------------------------------------------------------------- #
+# A logger or rotator program turns "RRXP communicator" (Hamlib rotctld TCP or
+# PstRotator UDP, see rrxp_rotator.py). This script, added before the RRXP
+# page's own scripts, gets each heading from ws://127.0.0.1:<wsrigctl port>/rotator
+# and selects the page's receive direction closest to it, exactly as a click on
+# the page's compass does ({cmd:"tune", ch:0, rx:"rx135"} on the page's own
+# connection). The directions (receivers with id + direction) are read from the
+# page's own config answers, so this follows the site's setup: Beverages 8
+# directions, K9AY 4. The chosen direction is reported back for rotctld "p".
+ROTATOR_JS = r"""
+(function(){
+ /* RRXP communicator 1.4.27: rotator headings -> RRXP receive direction */
+ try {
+ if (window.__rrxpRotator || !window.WebSocket) return;
+ window.__rrxpRotator = true;
+ var CFG = %CFG%;
+ function allowed(o){ o = String(o || '').toLowerCase(); return CFG.origins.some(function(p){
+   p = String(p || '').toLowerCase().replace(/\/+$/, ''); var i = p.indexOf('://*.');
+   if (i < 0) return o === p;
+   var pre = p.slice(0, i + 3), dom = p.slice(i + 5);
+   if (o.indexOf(pre) !== 0) return false;
+   var rest = o.slice(pre.length);
+   return rest === dom || rest.slice(-(dom.length + 1)) === '.' + dom; }); }
+ if (CFG.origins && CFG.origins.length && !allowed(location.origin)) return;
+ var NW = window.WebSocket, send0 = NW.prototype.send;
+ var LOCAL = /^wss?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:\/]/i;
+ var ctl = null, rxs = [], enabled = null, pending = null, cur = '', reported = '', cws = null;
+ var st = window.__rrxpRotatorState = {directions: 0, current: '', last: null, connected: false};
+ function say(type, o){ o = o || {}; o.type = type; o.page = location.host;
+   try { if (cws && cws.readyState === 1) send0.call(cws, JSON.stringify(o)); } catch (e) {} }
+ function dirOf(id){ for (var i = 0; i < rxs.length; i++) if (rxs[i].id === id) return +rxs[i].direction;
+   var m = /(\d+)$/.exec(id || ''); return m ? +m[1] % 360 : null; }
+ function report(id){ if (!id) return; cur = id; st.current = id;
+   if (id === reported && cws && cws.__told) return;
+   var az = dirOf(id); if (az === null) return;
+   say('pos', {az: az, rx: id}); reported = id; if (cws) cws.__told = true; }
+ function list(){ var r = rxs;
+   if (enabled && enabled.length) { var f = rxs.filter(function(x){ return enabled.indexOf(x.id) >= 0; }); if (f.length) r = f; }
+   return r; }
+ function nearest(az){ var best = null, bd = 1e9;
+   list().forEach(function(x){ var d = Math.abs((+x.direction - az) % 360); d = Math.min(d, 360 - d);
+     if (d < bd) { bd = d; best = x; } }); return best; }
+ function apply(az){
+   if (!isFinite(az)) return; st.last = az;
+   if (!rxs.length || !ctl || ctl.readyState !== 1) { pending = az; return; }
+   pending = null;
+   var r = nearest(((az % 360) + 360) % 360); if (!r) return;
+   try { send0.call(ctl, JSON.stringify({cmd: 'tune', ch: 0, rx: r.id})); } catch (e) { pending = az; return; }
+   reported = ''; report(r.id); }
+ function learn(o){
+   if (!o || typeof o !== 'object') return;
+   if (Array.isArray(o.receivers)) {
+     var r = o.receivers.filter(function(x){ return x && typeof x.id === 'string' && x.direction !== null && x.direction !== '' && isFinite(+x.direction); });
+     if (r.length) { rxs = r; st.directions = r.length; }
+   }
+   var en = Array.isArray(o.enabled_rx) ? o.enabled_rx : o.enabled;
+   if (Array.isArray(en) && en.length && en.every(function(x){ return typeof x === 'string'; })) enabled = en;
+   var ch = o.channels || o.chans || o.ch;
+   if (Array.isArray(ch) && ch[0] && typeof ch[0].rx === 'string') report(ch[0].rx);
+   else if (o.type === 'state' && typeof o.rx === 'string') report(o.rx);
+   if (pending !== null) apply(pending);
+ }
+ function onCtl(ev){ var d = ev.data; if (typeof d !== 'string') return;
+   if (d.indexOf('receivers') < 0 && d.indexOf('"rx"') < 0 && d.indexOf('enabled_rx') < 0) return;
+   try { learn(JSON.parse(d)); } catch (e) {} }
+ NW.prototype.send = function(d){
+   try {
+     if (this !== ctl && this !== cws && typeof d === 'string' && d.charAt(0) === '{' && d.indexOf('"cmd"') > 0 && !LOCAL.test(this.url || '')) {
+       ctl = this; this.addEventListener('message', onCtl);
+       var self = this; setTimeout(function(){ if (pending !== null && ctl === self) apply(pending); }, 0);
+     }
+     if (this === ctl && typeof d === 'string' && d.indexOf('"tune"') > 0 && d.indexOf('"rx"') > 0) {
+       var m = JSON.parse(d); if (m && m.cmd === 'tune' && m.ch === 0 && m.rx) setTimeout(function(){ report(m.rx); }, 0);
+     }
+   } catch (e) {}
+   return send0.apply(this, arguments); };
+ if (window.fetch) { var f0 = window.fetch; window.fetch = function(){
+   var p = f0.apply(this, arguments);
+   try { p.then(function(r){ try { if ((r.headers.get('content-type') || '').indexOf('json') >= 0) r.clone().json().then(learn, function(){}); } catch (e) {} }, function(){}); } catch (e) {}
+   return p; }; }
+ function connect(){
+   var ws; try { ws = new NW(CFG.url); } catch (e) { setTimeout(connect, 5000); return; }
+   cws = ws;
+   ws.onopen = function(){ st.connected = true; if (cur) { reported = ''; report(cur); } };
+   ws.onmessage = function(ev){ var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+     if (m && m.type === 'az') apply(+m.az); };
+   ws.onclose = function(){ st.connected = false; if (cws === ws) cws = null; setTimeout(connect, 5000); };
+   ws.onerror = function(){};
+ }
+ connect();
+ } catch (e) { try { console.warn('RRXP rotator script', e); } catch (x) {} }
+})();
+"""
+
+
 AUDIO_JS = r"""
 (function(label){
  if (window.__rrxpAudio) { window.__rrxpAudio.set(label); return; }
@@ -2630,10 +2727,11 @@ class Api:
         return form, None
 
     def _native_setup(self, w, login=None, audio_label="", allow_media=False,
-                      winkeyer_js="", zoom_key="") -> dict:
+                      winkeyer_js="", zoom_key="", rotator_js="") -> dict:
         """On the window's UI thread: basic-auth answer, microphone permission
         and the audio script injected at document creation in every frame."""
-        res = {"core": False, "auth": False, "audio": False, "perm": False, "winkeyer": False}
+        res = {"core": False, "auth": False, "audio": False, "perm": False, "winkeyer": False,
+               "rotator": False}
         try:
             from System import Action                                # pythonnet
             form, control = self._webview_control(w)
@@ -2724,6 +2822,8 @@ class Api:
                         self.audio_js(audio_label)))
                 if winkeyer_js:
                     step("winkeyer", lambda: core.AddScriptToExecuteOnDocumentCreatedAsync(winkeyer_js))
+                if rotator_js:
+                    step("rotator", lambda: core.AddScriptToExecuteOnDocumentCreatedAsync(rotator_js))
                 if zoom_key:
                     step("zoom", lambda: self._attach_zoom(w, control, zoom_key))
 
@@ -2987,8 +3087,11 @@ class Api:
                 state["ready"] = True
                 self._attach_geometry_events(geometry_key, w, (640, 420))
                 wk_js = self.winkeyer_js()
+                rot_js = self.rotator_js()
                 res = self._native_setup(w, login, label, allow_media=bool(label), winkeyer_js=wk_js,
-                                         zoom_key=self._browser_zoom_key(url))
+                                         zoom_key=self._browser_zoom_key(url), rotator_js=rot_js)
+                if rot_js and not res.get("rotator"):
+                    self.engine.add(f"[gui] {w.title}: rotator NOT active (WebView2 script failed)")
                 if wk_js:
                     self.engine.add(f"[gui] {w.title}: WinKeyer via RRXP communicator on "
                                     f"{self._winkeyer_port()}"
@@ -3099,6 +3202,17 @@ class Api:
         cfg = {"url": f"ws://127.0.0.1:{self._ports()['ws']}/winkeyer", "port": port,
                "origins": origins}
         return WINKEYER_JS.replace("%CFG%", json.dumps(cfg))
+
+    def rotator_js(self) -> str:
+        """Page script for [rotator] enabled = yes (1.4.27); same origins as the WinKeyer."""
+        v = ini_read_values(self._ini_text())
+        if re.match(r"^(no|false|0|off)$", (v.get("rotator", {}).get("enabled") or "yes").strip(), re.I):
+            return ""
+        origins = sorted({o.strip().rstrip("/") for o in (
+            (v.get("wsrigctl", {}).get("allowed_origins") or "") + " "
+            + (v.get("winkeyer", {}).get("allowed_origins") or "")).replace(",", " ").split()})
+        cfg = {"url": f"ws://127.0.0.1:{self._ports()['ws']}/rotator", "origins": origins}
+        return ROTATOR_JS.replace("%CFG%", json.dumps(cfg))
 
     def audio_js(self, label):
         return AUDIO_JS.replace("%LABEL%", json.dumps((label or "").strip()))

@@ -653,6 +653,11 @@ const F=[
  {t:'WinKeyer (RRXPV2 page in the built-in browser)',s:'winkeyer',f:[
   ['port','WinKeyer COM port','com','off','RRXP communicator opens this port itself; the RRXPV2 page then connects without asking for a COM port. (off) = the browser asks as before. Restart the engine and reopen the page after a change.'],
   ['allowed_origins','Pages allowed to use the WinKeyer','txt',null,'space separated; https://*.rrxp.be = every rrxp.be site (default); the CAT allowed origins are always allowed']]},
+ {t:'Rotator for K9AY / Beverages (RRXP pages in the built-in browser)',s:'rotator',f:[
+  ['enabled','Rotator enabled','yn','yes','a logger or rotator program turns "RRXP communicator" like a rotator; the K9AY / Beverages page in the built-in browser switches to the closest direction. Restart the engine and reopen the page after a change.'],
+  ['rotctld_port','Hamlib rotctld TCP port','num',null,'default 4533; 0 = off. In your program: Hamlib rotctld (TCP), 127.0.0.1, this port'],
+  ['pstrotator_port','PstRotator UDP port','num',null,'default 12000 (answers AZ? on this port + 1); 0 = off. In your program: PstRotator (UDP), 127.0.0.1, this port'],
+  ['host','Bind address','txt',null,'127.0.0.1 = this PC only; 0.0.0.0 = LAN']]},
  {t:'Dashboard (GUI)',s:'gui',f:[
   ['tx_vfo','TX VFO','sel',['auto','A','B'],'auto = as reported by the rig (Kenwood/Yaesu CAT, HRD Split button, OmniRig Split/Vfo), otherwise the active VFO'],
   ['tx_vfo_color','TX VFO colour','color',null,'marks the TX VFO on the dashboard'],

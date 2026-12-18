@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.27-win7.1  2026-12-18
+- same as 1.4.27: rotator for the K9AY / Beverages pages (Hamlib rotctld TCP 4533,
+  PstRotator UDP 12000, [rotator] section, new module rrxp_rotator.py)
+
 1.4.26-win7.1  2026-12-18
 - same as 1.4.26: one "Autostart" setting ([gui] autostart = seconds, off = never)
 
