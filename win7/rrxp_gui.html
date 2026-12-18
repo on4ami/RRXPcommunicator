@@ -100,7 +100,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
     <div class="inl"><b>Engine starts automatically in <span id="autostartSecs">30</span> s</b>
       <button class="btn green sm" onclick="autostartNow()">&#9654; Start now</button>
       <button class="btn sec sm" onclick="autostartCancel()">Cancel</button></div>
-    <div class="small" style="margin-top:5px">Turn this off or change the delay in Settings &gt; Dashboard (GUI).</div>
+    <div class="small" style="margin-top:5px">Change the delay or turn it off with Autostart in Settings &gt; Dashboard (GUI).</div>
   </div>
   <div class="card dash-engine">
     <button class="btn green" id="bStart" onclick="eng('start')">&#9654; Start</button>
@@ -635,8 +635,7 @@ const F=[
  {t:'Dashboard (GUI)',s:'gui',f:[
   ['tx_vfo','TX VFO','sel',['auto','A','B'],'auto = as reported by the rig (Kenwood/Yaesu CAT, HRD Split button, OmniRig Split/Vfo), otherwise the active VFO'],
   ['tx_vfo_color','TX VFO colour','color',null,'marks the TX VFO on the dashboard'],
-  ['auto_start','Start the engine automatically after launch','yn','yes','a countdown on the Dashboard lets you start at once or cancel'],
-  ['auto_start_delay','Automatic start delay (s)','txt',null,'seconds after launch; default 30, 0 = at once']]},
+  ['autostart','Autostart','txt','30','seconds after launch before the engine starts (0 = at once, off = never); the Dashboard counts down with Start now / Cancel']]},
  {t:'Public receiver lists (GUI)',s:'gui',f:[
   ['receiver_list_url','KiwiSDR / Web-888 list','txt',null,'empty = http://rx.linkfanel.net/kiwisdr_com.js'],
   ['rxtx_list_url','rx-tx.info list','txt',null,'empty = https://rx-tx.info/map-sdr-points'],
@@ -649,7 +648,7 @@ function field(sec,d){const [k,label,type,opts,hint]=d;const id=`f_${sec}_${k}`;
   else if(type==='com'){const o=comList.map(c=>`<option value="${esc(c.port)}" ${c.port==v?'selected':''}>${esc(c.port)} - ${esc(c.desc)}</option>`);
     if(opts==='off')o.unshift(`<option value="" ${v===''?'selected':''}>(off)</option>`);
     if(v&&!comList.some(c=>c.port==v))o.unshift(`<option selected>${esc(v)}</option>`);inp=`<select id="${id}">${o.join('')}</select>`;}
-  else inp=type==='color'?`<input type="color" id="${id}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(v)?v:'#c62828')}" style="width:70px;height:30px;padding:2px">`:`<input type="${type==='num'?'number':type==='pwd'?'password':'text'}" step="any" id="${id}" value="${esc(v)}" ${type==='pwd'?'autocomplete="new-password"':''}>`;
+  else inp=type==='color'?`<input type="color" id="${id}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(v)?v:'#c62828')}" style="width:70px;height:30px;padding:2px">`:`<input type="${type==='num'?'number':type==='pwd'?'password':'text'}" step="any" id="${id}" value="${esc(v===''&&type==='txt'&&typeof opts==='string'?opts:v)}" ${type==='pwd'?'autocomplete="new-password"':''}>`;
   return `<label for="${id}" data-show="${sh}">${label}</label><div data-show="${sh}">${inp}</div>`+(hint?`<div class="hint" data-show="${sh}">${hint}</div>`:'');}
 async function loadForms(){
   values=await API.ini_values();comList=await API.list_com_ports();const info=await API.info();$('inipath').textContent=info.ini;

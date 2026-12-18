@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.26  2026-12-18
+- Automatic engine start: one setting "Autostart" in Settings > Dashboard
+  (GUI), INI [gui] autostart = seconds after launch (default 30, 0 = at once,
+  off = never). The field shows 30 when the INI has no value yet. Replaces
+  auto_start / auto_start_delay from 1.4.24; those are still read when
+  autostart is not set.
+
 1.4.25  2026-12-16
 - Shipped INI: [wsrigctl] allowed_origins now also lists https://k9ay.rrxp.be
   and https://beverages.rrxp.be (the default bookmarks since 1.4.23), so a

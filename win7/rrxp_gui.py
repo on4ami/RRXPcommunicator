@@ -355,13 +355,25 @@ AUTOSTART_DEFAULT_DELAY = 30
 
 
 def autostart_settings(gui: dict) -> tuple:
-    """(enabled, delay seconds) from the [gui] section; missing = yes, 30 s."""
-    enabled = not re.fullmatch(r"(no|false|0|off)", str(gui.get("auto_start") or "yes").strip(), re.I)
+    """(enabled, delay seconds) from the [gui] section (1.4.26).
+
+    autostart = seconds after launch (0 = at once), off/no = never.
+    Without it the 1.4.24 keys auto_start / auto_start_delay are read;
+    nothing set = on, 30 s."""
+    val = str(gui.get("autostart") or "").strip()
+    if not val:
+        if re.fullmatch(r"(no|false|0|off)", str(gui.get("auto_start") or "yes").strip(), re.I):
+            return False, AUTOSTART_DEFAULT_DELAY
+        val = str(gui.get("auto_start_delay") or "").strip()
+    if re.fullmatch(r"(no|false|off|never|disabled?)", val, re.I):
+        return False, AUTOSTART_DEFAULT_DELAY
+    if re.fullmatch(r"(yes|true|on)", val, re.I) or not val:
+        return True, AUTOSTART_DEFAULT_DELAY
     try:
-        delay = int(float(str(gui.get("auto_start_delay") or AUTOSTART_DEFAULT_DELAY).strip()))
+        delay = int(float(val.lower().rstrip("s").strip()))
     except ValueError:
         delay = AUTOSTART_DEFAULT_DELAY
-    return enabled, max(0, min(delay, 600))
+    return True, max(0, min(delay, 600))
 
 
 def ini_update(text: str, values: dict) -> str:
@@ -1575,7 +1587,7 @@ class Api:
 
     # ---- automatic start after launch (1.4.24) -----------------------------
     def _autostart_settings(self):
-        """[gui] auto_start (default yes) and auto_start_delay (seconds, default 30)."""
+        """[gui] autostart: seconds after launch, off = never (default 30)."""
         return autostart_settings(ini_read_values(self._ini_text()).get("gui", {}))
 
     def begin_autostart(self):
@@ -1587,7 +1599,7 @@ class Api:
         with self._autostart_lock:
             self._autostart_at = time.time() + delay
         self.engine.add(f"[gui] engine starts automatically in {delay} s "
-                        "(Dashboard: Start now / Cancel; Settings > Dashboard: auto start)")
+                        "(Dashboard: Start now / Cancel; Settings > Dashboard (GUI): Autostart)")
         threading.Thread(target=self._autostart_wait, daemon=True).start()
 
     def _autostart_wait(self):

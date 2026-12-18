@@ -45,6 +45,17 @@ class AutostartSettingsTests(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(rrxp_gui.autostart_settings({}), (True, 30))
 
+    def test_autostart_key(self):
+        s = rrxp_gui.autostart_settings
+        self.assertEqual(s({"autostart": "45"}), (True, 45))
+        self.assertEqual(s({"autostart": "45 s"}), (True, 45))
+        self.assertEqual(s({"autostart": "0"}), (True, 0))
+        self.assertEqual(s({"autostart": "off"})[0], False)
+        self.assertEqual(s({"autostart": "No"})[0], False)
+        self.assertEqual(s({"autostart": "yes"}), (True, 30))
+        # the new key wins over the 1.4.24 keys
+        self.assertEqual(s({"autostart": "10", "auto_start": "no", "auto_start_delay": "99"}), (True, 10))
+
     def test_values(self):
         s = rrxp_gui.autostart_settings
         self.assertEqual(s({"auto_start": "no"})[0], False)
@@ -73,7 +84,7 @@ class AutostartFlowTests(unittest.TestCase):
         return cond()
 
     def test_starts_after_delay(self):
-        api = make_api("auto_start_delay = 1\n")
+        api = make_api("autostart = 1\n")
         api.begin_autostart()
         self.assertIsNotNone(api._autostart_at)
         time.sleep(0.4)
@@ -81,7 +92,7 @@ class AutostartFlowTests(unittest.TestCase):
         self.assertTrue(self.wait_for(lambda: api.engine.started == 1))
 
     def test_cancel(self):
-        api = make_api("auto_start_delay = 1\n")
+        api = make_api("autostart = 1\n")
         api.begin_autostart()
         api.cancel_autostart()
         time.sleep(1.4)
@@ -89,19 +100,19 @@ class AutostartFlowTests(unittest.TestCase):
         self.assertIn("[gui] automatic start cancelled", api.engine.lines)
 
     def test_disabled(self):
-        api = make_api("auto_start = no\n")
+        api = make_api("autostart = off\n")
         api.begin_autostart()
         self.assertIsNone(api._autostart_at)
 
     def test_start_now_starts_once(self):
-        api = make_api("auto_start_delay = 1\n")
+        api = make_api("autostart = 1\n")
         api.begin_autostart()
         api.autostart_now()
         time.sleep(1.4)
         self.assertEqual(api.engine.started, 1)
 
     def test_not_after_close(self):
-        api = make_api("auto_start_delay = 1\n")
+        api = make_api("autostart = 1\n")
         api.begin_autostart()
         api._closing.set()
         time.sleep(1.4)
