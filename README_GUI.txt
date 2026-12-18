@@ -58,8 +58,8 @@ list is yours: deleted or added bookmarks are not touched again.
 AUTOMATIC ENGINE START (1.4.24)
 After launch the Dashboard counts down "Engine starts automatically in 30 s"
 and then starts the engine. "Start now" starts it at once, "Cancel" leaves it
-off. Settings > Dashboard (GUI): turn it off (auto_start = no) or change the
-delay (auto_start_delay, seconds, 0 = at once).
+off. Settings > Dashboard (GUI) > Autostart: the number of seconds (INI
+[gui] autostart, default 30, 0 = at once, off = never).
 
 VERSION CHECK
   At startup the GUI checks the latest stable GitHub release in the background.
