@@ -126,6 +126,30 @@ _state = {"freq_khz": None, "freq_b_khz": None, "mode": "usb", "tx": False, "ts"
 _state_lock = threading.RLock()
 _commands: "queue.Queue[dict]" = queue.Queue()
 _events: list[dict] = []
+# Services the engine really runs, for the GUI Dashboard (1.4.28): key ->
+# {"name", "detail", "up"}. Order of SERVICE_ORDER, unknown keys last.
+SERVICE_ORDER = ("http", "rigctld", "wsrigctl", "winkeyer", "rotctld", "pstrotator",
+                 "n1mm", "dxcluster", "tmate2", "rc28")
+_services: dict = {}
+_services_lock = threading.Lock()
+
+
+def service_state(key: str, name: str, detail="", up: bool = True) -> None:
+    with _services_lock:
+        _services[key] = {"key": key, "name": name, "detail": str(detail), "up": bool(up)}
+
+
+def services_payload() -> dict:
+    """GET /services: what runs, plus the receive direction of each RRXP page."""
+    with _services_lock:
+        items = sorted(_services.values(), key=lambda x: (
+            SERVICE_ORDER.index(x["key"]) if x["key"] in SERVICE_ORDER else 99, x["key"]))
+        items = [dict(x) for x in items]
+    pages = rrxp_rotator.HUB.page_directions()
+    for x in items:
+        if x["key"] in ("rotctld", "pstrotator") and x["up"]:
+            x["detail"] += f" - {len(pages)} RRXP page(s)"
+    return {"services": items, "rrxp_directions": pages, "rotator": rrxp_rotator.HUB.status()}
 _event_lock = threading.Lock()
 _seq = 0
 ACTIVE_VFO = "A"
@@ -2574,6 +2598,7 @@ def rc28_loop(cfg, stop: threading.Event) -> None:
     vid = int(cfg.get("rc28", "vid", fallback="0x0C26"), 0)
     pid = int(cfg.get("rc28", "pid", fallback="0x001E"), 0)
     dev = RC28(vid, pid)
+    service_state("rc28", "Icom RC-28", "waiting for USB", False)
     waiting_logged = False
     next_try = 0.0
     while not stop.is_set():
@@ -2591,6 +2616,7 @@ def rc28_loop(cfg, stop: threading.Event) -> None:
                     continue
                 waiting_logged = False
                 LOG.info("RC-28 connected")
+                service_state("rc28", "Icom RC-28", "connected", True)
             for e in dev.poll():
                 if e["type"] == "firmware":
                     LOG.info("RC-28 firmware %s", e["text"] or "?")
@@ -2604,6 +2630,7 @@ def rc28_loop(cfg, stop: threading.Event) -> None:
             return
         except (OSError, IOError, ValueError) as exc:
             LOG.warning("RC-28 disconnected (%s)", exc)
+            service_state("rc28", "Icom RC-28", "waiting for USB", False)
             dev.close(leds_off=False)
             next_try = time.monotonic() + 1.0
         except Exception as exc:
@@ -2829,6 +2856,8 @@ class _Handler(BaseHTTPRequestHandler):
                            "sequence": _seq})
         elif path.startswith("/config"):
             self._config_out()
+        elif path == "/services":
+            self._out(services_payload())
         else:
             st = get_state()
             m_sdr = sdr_mode(st["mode"])
@@ -3529,11 +3558,8 @@ class _WsRigctlHandler(socketserver.BaseRequestHandler):
 
     def _serve_rotator(self, method: str, raw_path: str, hdr: dict[str, str]) -> None:
         """WebSocket for the RRXP pages: headings from rotctld / PstRotator
-        clients go to the page, the page reports the direction it chose (1.4.27)."""
-        if not self.rotator_enabled:
-            self._http_reply("404 Not Found", {"Content-Type": "text/plain; charset=utf-8"},
-                             b"Rotator off: set [rotator] enabled = yes in rrxp_communicator.ini\n")
-            return
+        clients go to the page, the page reports the direction it chose (1.4.27).
+        Always open (1.4.28): the Dashboard shows the active direction."""
         if not self._handshake(method, raw_path, hdr, self.winkeyer_allowed()):
             return
         send_lock = threading.Lock()
@@ -3915,8 +3941,10 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
             threading.Thread(target=srv.serve_forever, name="rigctld",
                              daemon=True).start()
             servers.append(srv)
+            service_state("rigctld", "rigctld (WSJT-X, fldigi)", port, True)
             RLOG.info("rigctld TCP server on %s:%d", host, port)
         except OSError as exc:
+            service_state("rigctld", "rigctld (WSJT-X, fldigi)", f"{port} in use", False)
             RLOG.error("cannot open rigctld TCP %s:%d (%s) - close rigctld.exe "
                        "and wsrigctld.exe", host, port, exc)
 
@@ -3949,6 +3977,9 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
             threading.Thread(target=srv.serve_forever, name="ws-rigctl",
                              daemon=True).start()
             servers.append(srv)
+            service_state("wsrigctl", "CAT WebSocket /proxy + /spots", port, True)
+            if _WsRigctlHandler.winkeyer_port:
+                service_state("winkeyer", "WinKeyer bridge", _WsRigctlHandler.winkeyer_port, True)
             RLOG.info("CAT WebSocket %s (%s, max %d clients) + HTTP /spots and %s on %s:%d "
                       "(origins: %s)", CAT_WS_PATH, CAT_SUBPROTOCOL,
                       _WsRigctlHandler.max_clients, CAT_STATUS_PATH, host, port,
@@ -3961,6 +3992,7 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
                 RLOG.info("Rotator for the RRXP pages: ws://%s:%d%s", host, port,
                           rrxp_rotator.ROTATOR_WS_PATH)
         except OSError as exc:
+            service_state("wsrigctl", "CAT WebSocket /proxy + /spots", f"{port} in use", False)
             RLOG.error("cannot open WebSocket %s:%d (%s) - close wsrigctld.exe",
                        host, port, exc)
     return servers
@@ -4278,6 +4310,7 @@ def main() -> int:
         try:
             display = TMate2Display(cfg["tmate2"])
             LOG.info("TMate2 display driver connected")
+            service_state("tmate2", "TMate2", "connected", True)
         except Exception:
             LOG.exception("Cannot initialize TMate2 display - continuing without it")
             display = None
@@ -4303,15 +4336,24 @@ def main() -> int:
                          daemon=True).start()
 
     rig_servers = start_rigctl_servers(cfg)
-    rig_servers += rrxp_rotator.start_rotator_servers(cfg)
+    rot_servers = rrxp_rotator.start_rotator_servers(cfg)
+    rig_servers += rot_servers
+    for rs in rot_servers:
+        udp = isinstance(rs, socketserver.UDPServer)
+        service_state("pstrotator" if udp else "rotctld",
+                      "Rotator PstRotator (UDP)" if udp else "Rotator Hamlib rotctld (TCP)",
+                      rs.server_address[1], True)
     n1mm_service = start_n1mm_service(cfg, stop)
     _Handler.n1mm_enabled = n1mm_service is not None
+    if n1mm_service is not None:
+        service_state("n1mm", "N1MM+ RadioInfo UDP", n1mm_service.port, True)
 
     host = cfg.get("http", "host", fallback="127.0.0.1")
     port = cfg.getint("http", "port", fallback=8765)
     link_host = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
     _Handler.base_url = f"http://{link_host}:{port}"
     srv = ThreadingHTTPServer((host, port), _Handler)
+    service_state("http", "Browser script / API", port, True)
     dx_client = None
     if cfg.getboolean("dxcluster", "enabled", fallback=False):
         command = cfg.get("dxcluster", "command", fallback="").strip()
@@ -4338,6 +4380,9 @@ def main() -> int:
             on_spot=publish_dx_spot,
             on_status=lambda x: LOG.info("[dxc] %s", x))
         dx_client.start()
+        service_state("dxcluster", "DX cluster",
+                      f"{cfg.get('dxcluster', 'host', fallback='dxc.nc7j.com')}:"
+                      f"{cfg.getint('dxcluster', 'port', fallback=7373)}", True)
         ws_host = cfg.get("wsrigctl", "host", fallback="127.0.0.1")
         ws_port = cfg.getint("wsrigctl", "port", fallback=4531)
         LOG.info("DX cluster SSE: http://%s:%d/spots", ws_host, ws_port)

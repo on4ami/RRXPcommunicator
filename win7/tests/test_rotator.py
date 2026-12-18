@@ -198,8 +198,19 @@ class WebSocketTests(unittest.TestCase):
                 time.sleep(0.02)
             self.assertEqual(hub.position(), 135.0)
             self.assertEqual(hub.pos_rx, "rx135")
+            dirs = rrxp.services_payload()["rrxp_directions"]
+            self.assertEqual([(d["page"], d["az"], d["rx"]) for d in dirs],
+                             [("beverages.rrxp.be", 135.0, "rx135")])
         finally:
             s.close()
+        deadline = time.time() + 3
+        while hub.page_directions() and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(hub.page_directions(), [])
+
+    def test_services_list(self):
+        keys = [x["key"] for x in rrxp.services_payload()["services"]]
+        self.assertIn("wsrigctl", keys)
 
     def test_foreign_origin_refused(self):
         with self.assertRaises(ConnectionError):
@@ -270,7 +281,7 @@ class PageScriptTests(unittest.TestCase):
         self.assertTrue(all(m == {"cmd": "tune", "ch": 0, "rx": m["rx"]}
                             for m in sent["page"] if m["cmd"] == "tune"))
         pos = [m for m in sent["comm"] if m["type"] == "pos"]
-        self.assertEqual(pos[0]["az"], 135)
+        self.assertEqual((pos[0]["az"], pos[0]["name"]), (135, "B"))
         self.assertEqual(pos[-1]["rx"], "rx270")          # direction from the page state
 
     def test_k9ay_closest_of_4(self):

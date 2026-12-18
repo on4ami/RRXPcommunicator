@@ -150,6 +150,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
     <div class="card">
       <h3>Services</h3>
       <table id="svc"></table>
+      <div id="rrxpdir" style="display:none;margin-top:10px"><h3 style="margin:0 0 4px">RRXP direction</h3><table id="rrxpdirt"></table></div>
       <div class="small" style="margin-top:8px" id="uptime"></div>
     </div>
   </div>
@@ -361,6 +362,7 @@ let API=null, logSeq=0, lastStatus={}, values={}, bms=[];
 async function checkUpd(){$('updState').textContent='checking ...';const r=await API.check_updates_now();$('updState').textContent=r.msg;toast(r.msg);}
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),4000);}
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function compass8(az){return ['N','NE','E','SE','S','SW','W','NW'][Math.round(((+az%360)+360)%360/45)%8];}
 function showPage(p){
   document.querySelectorAll('nav button.nb').forEach(x=>x.classList.toggle('act',x.dataset.p===p));
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('act',s.id===p));
@@ -420,8 +422,12 @@ async function status(){
   if(s.autostart_in!=null)$('autostartSecs').textContent=s.autostart_in;
   updVfos(s);
   $('vfo').textContent='VFO '+(s.vfo||'-');$('backend').textContent='backend '+(s.backend||'-');
-  const p=s.ports;$('svc').innerHTML=[['Browser script / API',p.http,s.online],['rigctld (WSJT-X, fldigi)',p.rigctld,s.online],['CAT WebSocket /proxy + /spots',p.ws,s.online],['N1MM+ RadioInfo UDP',p.n1mm,s.online&&s.n1mm_enabled]]
-    .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><span class="pill ${r[2]?'ok':''}">${r[2]?'up':'-'}</span></td></tr>`).join('');
+  const p=s.ports;
+  const svc=Array.isArray(s.services)&&s.services.length?s.services.map(x=>[x.name,x.detail,x.up])
+    :[['Browser script / API',p.http,s.online],['rigctld (WSJT-X, fldigi)',p.rigctld,s.online],['CAT WebSocket /proxy + /spots',p.ws,s.online],['N1MM+ RadioInfo UDP',p.n1mm,s.online&&s.n1mm_enabled]];
+  $('svc').innerHTML=svc.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td><span class="pill ${r[2]?'ok':''}">${r[2]?'up':'-'}</span></td></tr>`).join('');
+  const dirs=(s.rrxp_directions||[]);$('rrxpdir').style.display=dirs.length?'':'none';
+  $('rrxpdirt').innerHTML=dirs.map(d=>`<tr><td>${esc(d.page||'RRXP page')}</td><td><b>${d.az==null?'-':Math.round(d.az)+'&deg; '+compass8(d.az)}</b></td><td class="small">${esc(d.name||d.rx||'')}</td></tr>`).join('');
   let u=s.running?`uptime ${Math.floor(s.uptime/60)} min ${s.uptime%60} s`:(s.exit!=null&&s.exit!==0?`last exit code ${s.exit} - see Log`:'');
   if(s.engine_version)u+=` - engine ${s.engine_version}`+(s.engine_version!==s.gui_version?` (GUI ${s.gui_version}!)`:'');
   $('uptime').textContent=u;

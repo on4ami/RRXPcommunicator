@@ -705,7 +705,8 @@ ROTATOR_JS = r"""
  function report(id){ if (!id) return; cur = id; st.current = id;
    if (id === reported && cws && cws.__told) return;
    var az = dirOf(id); if (az === null) return;
-   say('pos', {az: az, rx: id}); reported = id; if (cws) cws.__told = true; }
+   var nm = ''; for (var i = 0; i < rxs.length; i++) if (rxs[i].id === id) nm = String(rxs[i].beverage || '');
+   say('pos', {az: az, rx: id, name: nm}); reported = id; if (cws) cws.__told = true; }
  function list(){ var r = rxs;
    if (enabled && enabled.length) { var f = rxs.filter(function(x){ return enabled.indexOf(x.id) >= 0; }); if (f.length) r = f; }
    return r; }
@@ -723,7 +724,7 @@ ROTATOR_JS = r"""
    if (!o || typeof o !== 'object') return;
    if (Array.isArray(o.receivers)) {
      var r = o.receivers.filter(function(x){ return x && typeof x.id === 'string' && x.direction !== null && x.direction !== '' && isFinite(+x.direction); });
-     if (r.length) { rxs = r; st.directions = r.length; }
+     if (r.length) { rxs = r; st.directions = r.length; if (cur) { reported = ''; report(cur); } }
    }
    var en = Array.isArray(o.enabled_rx) ? o.enabled_rx : o.enabled;
    if (Array.isArray(en) && en.length && en.every(function(x){ return typeof x === 'string'; })) enabled = en;
@@ -1790,6 +1791,12 @@ class Api:
                 st.update(backend=c.get("backend"), vfo=c.get("active_vfo"), engine_version=ev,
                           n1mm_enabled=bool(c.get("n1mm_enabled")))
                 try:
+                    with urllib.request.urlopen(base + "/services", timeout=0.6) as r:
+                        sv = json.loads(r.read().decode())
+                    st.update(services=sv.get("services"), rrxp_directions=sv.get("rrxp_directions"))
+                except Exception:
+                    pass
+                try:
                     with urllib.request.urlopen(base + "/vfos", timeout=0.6) as r:
                         v = json.loads(r.read().decode())
                     st.update(vfo_a_khz=v.get("a_khz"), vfo_b_khz=v.get("b_khz"),
@@ -2763,10 +2770,11 @@ class Api:
         return WINKEYER_JS.replace("%CFG%", json.dumps(cfg))
 
     def rotator_js(self) -> str:
-        """Page script for [rotator] enabled = yes (1.4.27); same origins as the WinKeyer."""
+        """Page script for the RRXP pages (1.4.27): rotator headings in, the active
+        direction out (also shown on the Dashboard, 1.4.28, so always injected;
+        [rotator] enabled only switches the rotctld / PstRotator listeners).
+        Same origins as the WinKeyer."""
         v = ini_read_values(self._ini_text())
-        if re.match(r"^(no|false|0|off)$", (v.get("rotator", {}).get("enabled") or "yes").strip(), re.I):
-            return ""
         origins = sorted({o.strip().rstrip("/") for o in (
             (v.get("wsrigctl", {}).get("allowed_origins") or "") + " "
             + (v.get("winkeyer", {}).get("allowed_origins") or "")).replace(",", " ").split()})

@@ -1,5 +1,18 @@
 RRXP communicator - change log
 ==============================
+1.4.28  2026-12-18
+- Dashboard > Services now lists what the engine really runs, with its port
+  or device: Browser script / API, rigctld, CAT WebSocket, WinKeyer bridge,
+  rotator (Hamlib rotctld TCP, PstRotator UDP, with the number of RRXP pages
+  connected), N1MM+, DX cluster, TMate2, Icom RC-28. Services that are off
+  are not listed; a port already in use shows as "-". New engine endpoint
+  GET /services.
+- Dashboard > RRXP direction: the receive direction each RRXP page (K9AY,
+  Beverages) in the built-in browser listens on, e.g. "beverages.rrxp.be
+  135 deg SE", also after a click on the page's compass. The page script and
+  ws://127.0.0.1:4531/rotator are now always active for this; [rotator]
+  enabled only switches the rotctld / PstRotator listeners.
+
 1.4.27  2026-12-18
 - Rotator for the K9AY / Beverages pages: a logger or rotator program can
   turn "RRXP communicator" like a rotator, via Hamlib rotctld (TCP
