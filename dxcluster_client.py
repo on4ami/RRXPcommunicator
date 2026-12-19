@@ -43,6 +43,13 @@ _BANDS = (
 )
 _RRXP_BANDS = {"160", "80", "40"}
 _DIGITAL = ("FT8", "FT4", "RTTY", "PSK", "JT65", "JT9", "JS8", "WSPR", "MFSK", "OLIVIA")
+# FT8/FT4 dial frequencies + 3 kHz (kHz), same windows as the RRXP pages.
+_DIGITAL_WINDOWS = ((1840.0, 1843.0), (3573.0, 3576.0), (3575.0, 3578.0), (7074.0, 7077.0),
+                    (7047.5, 7050.5), (10136.0, 10139.0), (10140.0, 10143.0))
+# IARU Region 1 segments for the RRXP bands (kHz): CW part and narrow-band digital part.
+_BANDPLAN = ((1800.0, 1838.0, "CW"), (1838.0, 1843.0, "DIG"),
+             (3500.0, 3570.0, "CW"), (3570.0, 3600.0, "DIG"),
+             (7000.0, 7040.0, "CW"), (7040.0, 7060.0, "DIG"))
 
 
 def frequency_to_band(frequency_khz: float) -> str:
@@ -62,9 +69,15 @@ def guess_mode(frequency_khz: float, comment: str, band: str) -> str:
             return mode
     if "SSB" in tokens or "PHONE" in tokens:
         return "LSB" if frequency_khz < 10000 else "USB"
-    cw_edge = {"160": 1840.0, "80": 3600.0, "40": 7040.0}
-    if band in cw_edge and frequency_khz < cw_edge[band]:
-        return "CW"
+    # 1.4.30: no mode in the comment - follow the IARU Region 1 band plan, like the
+    # RRXP pages do. The FT8/FT4 calling frequencies are always digital: an 80 m FT8
+    # spot (3573 kHz) used to be labelled CW (CW edge was 3600 kHz), so grabbing it
+    # with "set mode" put the rig in CW.
+    if any(low <= frequency_khz < high for low, high in _DIGITAL_WINDOWS):
+        return "DIG"
+    for low, high, kind in _BANDPLAN:
+        if low <= frequency_khz < high:
+            return kind
     return "LSB" if frequency_khz < 10000 else "USB"
 
 
