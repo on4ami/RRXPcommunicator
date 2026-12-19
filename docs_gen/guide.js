@@ -3,20 +3,23 @@
 const fs = require('fs');
 const { Document, Packer, Paragraph, TextRun, PageBreak } = require('docx');
 const L = require('./lib');
-const VER = process.argv[2] || "1.2.3";
-const DATE = process.argv[3] || "16 October 2026";
+// Version and date default to rrxp_version.py, so the documents always carry the current release.
+const PV = (() => { try { const t = fs.readFileSync(require('path').join(__dirname, '..', 'rrxp_version.py'), 'utf8');
+  return { v: (t.match(/__version__\s*=\s*"([^"]+)"/) || [])[1], d: (t.match(/VERSION_DATE\s*=\s*"([^"]+)"/) || [])[1] }; } catch (e) { return {}; } })();
+const VER = process.argv[2] || PV.v || "?";
+const DATE = process.argv[3] || PV.d || "";
 const OUT = process.argv[4] || "RRXP_communicator_Installation_Guide.docx";
 const c = [];
 
 c.push(new Paragraph({ style: "Title", children: [new TextRun("RRXP communicator")] }));
 c.push(new Paragraph({ spacing: { after: 180 }, children: [new TextRun({ text: "Installation and configuration guide", size: 30, color: "404040" })] }));
-c.push(...L.note(`Release ${VER}`, `Updated ${DATE}. Multi-user CAT WebSocket capacity for at least 25 simultaneous web users (32 by default), with burst-safe connection handling and configurable central-server access.`));
+c.push(...L.note(`Release ${VER}`, `Updated ${DATE}. This guide covers release ${VER}. The full list of changes per release is in CHANGELOG.txt and RELEASE_NOTES_${VER}.md; section 2 lists the main additions since 1.2.3.`));
 c.push(L.p("**Platform:** Windows 10/11, 64-bit. Prebuilt Windows executables require no Python; source builds require Python 3.11 or newer."));
 c.push(new Paragraph({ children: [new PageBreak()] }));
 
 c.push(L.h1("Contents"));
 c.push(...L.table(["Section", "Topic"], [
-  ["1", "Purpose and architecture"], ["2", "What's new in 1.2.3"],
+  ["1", "Purpose and architecture"], ["2", "What's new since 1.2.3"],
   ["3", "Installation and upgrade"], ["4", "Rig backends"],
   ["5", "IC-7300 MK2 LAN configuration"], ["6", "KiwiSDR CW synchronization fix"],
   ["7", "N1MM+ RadioInfo UDP 12060"], ["8", "TMate2, web receivers and client programs"],
@@ -45,7 +48,19 @@ c.push(...L.table(["Port", "Protocol", "Direction / service", "Default exposure"
   ["7373", "TCP", "DX cluster", "Outgoing"],
 ], [1100, 1250, 4100, 2576]));
 
-c.push(L.h1("2. What's new in release 1.2.3"));
+c.push(L.h1("2. What's new since release 1.2.3"));
+c.push(...L.table(["Release", "Main additions"], [
+  ["1.3.0", "Second VFO over rigctl / CAT (f VFOB, F VFOB <hz>)."],
+  ["1.4.0 - 1.4.2", "QSO logging like WSJT-X: POST /wsjtx-log on the CAT port (WSJT-X or N1MM format, QTH field)."],
+  ["1.4.3", "WinKeyer for the RRXPV2 page in the built-in browser without the COM-port question ([winkeyer] port)."],
+  ["1.4.4 - 1.4.18", "Dashboard: RX/TX VFO marking, Quick open bookmarks, RTTY/PKT mode buttons; in-app updates; OmniRig mode and RX VFO fixes; browser sync script 6.x."],
+  ["1.4.19", "Icom RC-28 remote encoder (USB, no driver)."],
+  ["1.4.20 - 1.4.22", "Built-in browser: zoom (Ctrl + / - / 0) and hard refresh (Ctrl+F5); mode changes from RRXP pages always reach the rig."],
+  ["1.4.23 - 1.4.26", "Default bookmarks K9AY and Beverages; the engine starts automatically after launch ([gui] autostart)."],
+  ["1.4.27", "Rotator for the K9AY / Beverages pages: Hamlib rotctld (TCP 4533) or PstRotator (UDP 12000) selects the closest receive direction."],
+  ["1.4.28", "Dashboard lists all running services and the active RRXP receive direction per page."],
+], [2000, 7026]));
+c.push(L.h2("2.1 Release 1.2.3: multi-user CAT"));
 c.push(...L.table(["Area", "Release 1.2.3"], [
   ["25+ users", "The service guarantees a minimum capacity of 25 simultaneous CAT users and defaults to 32 active WebSocket clients."],
   ["Burst handling", "The TCP listen backlog is raised to 128 so a group of browsers can connect or reconnect together after a restart."],
@@ -62,7 +77,7 @@ c.push(...L.table(["Area", "Release 1.2.3"], [
 ], [2300, 6726]));
 c.push(...L.note("Compatibility", "Release 1.2.3 keeps the `/proxy` protocol and radio interfaces of 1.2.2. Existing configurations are upgraded to the enforced 25-user minimum; the new default is 32."));
 
-c.push(L.h2("2.1 CAT web frontend for 25 or more users"));
+c.push(L.h2("2.2 CAT web frontend for 25 or more users"));
 c.push(L.p("Each user page owns one `cat_worker.js` Web Worker and one CAT slot. RRXP guarantees at least 25 slots and provides 32 by default. All users share the authoritative rig state, while each connection has its own request/response queue. Simultaneous writes use last accepted command wins."));
 c.push(...L.code([
   "[wsrigctl]", "enabled = yes", "host = 0.0.0.0", "port = 4531",
@@ -79,15 +94,21 @@ c.push(...L.table(["Item", "Value / behaviour"], [
 c.push(...L.note("Multi-user security", "For users on other PCs, bind to a trusted LAN address or 0.0.0.0, list the exact HTTPS frontend Origin, restrict TCP 4531 in the firewall, and use an authenticated TLS reverse proxy for internet or HTTPS deployments. Origin validation is not a substitute for authentication."));
 
 c.push(L.h1("3. Installation and upgrade"));
-c.push(L.h2("3.1 Install a packaged release"));
+c.push(L.h2("3.1 Install with the setup (recommended)"));
 c.push(...L.steps([
-  `Extract \`RRXPcommunicator_${VER}.zip\` to a new folder. Do not run programs directly from the zip.`,
-  "Run `install.bat`. By default it installs under `%LOCALAPPDATA%\\RRXP_communicator` and creates shortcuts.",
-  "Run `install_gui.bat` to install the GUI executable and its shortcuts.",
-  "Start **RRXP communicator GUI**, open **Settings**, select the rig backend and configure optional services.",
+  `Run \`RRXP_communicator_Setup_${VER}.exe\`. If Windows SmartScreen warns (the setup is not code-signed), click **More info** > **Run anyway**.`,
+  "Click through the wizard. No administrator rights are needed: it installs the GUI and the console program under `%LOCALAPPDATA%\\RRXP_communicator`, adds a Start menu group and, if ticked, a desktop shortcut and a firewall rule for other PCs on the network (only that option asks for administrator rights).",
+  "The setup closes a running GUI or engine first and installs the Edge WebView2 runtime only when it is missing.",
+  "Start **RRXP communicator**, open **Settings**, select the rig backend and configure optional services.",
   "Click **Save & restart engine** and review the Log page.",
 ]));
-c.push(...L.note("Existing configuration", "An existing `rrxp_communicator.ini` is not overwritten. New defaults are written to `.new`; merge new sections such as `[n1mm]` into an older installation manually or through the GUI."));
+c.push(...L.note("Existing configuration", "An existing `rrxp_communicator.ini` is never overwritten and stays when you uninstall. On an upgrade only missing sections and keys are added from the default INI (also at every GUI start); your own values stay. `[wsrigctl] allowed_origins` always contains at least `http://bev.rrxp.be:2305`, `https://k9ay.rrxp.be` and `https://beverages.rrxp.be`. The INI before the first change is kept as `rrxp_communicator.ini.before-<version>`. Uninstall via Settings > Apps > RRXP communicator."));
+c.push(L.h2("3.1b Install from the zip"));
+c.push(...L.steps([
+  `Extract \`RRXP_communicator_${VER}.zip\` to a new folder. Do not run programs directly from the zip.`,
+  "Run `install.bat`. By default it installs under `%LOCALAPPDATA%\\RRXP_communicator` and creates shortcuts.",
+  "Run `install_gui.bat` to install the GUI executable and its shortcuts.",
+]));
 
 c.push(L.h2("3.2 Upgrade from 1.2.2"));
 c.push(...L.bullets([
@@ -95,7 +116,7 @@ c.push(...L.bullets([
   "Install release 1.2.3; keep the existing INI and set `[wsrigctl] max_clients = 32` explicitly. Values below 25 are raised to 25.",
   "If you use the FTDX-9000 OmniRig split fix, retain `FTDX-9000V2.ini` in OmniRig's `Rigs` folder.",
   "Update the browser script through `http://127.0.0.1:8765/install` and disable competing legacy synchronization scripts.",
-  "Confirm **1.2.3** in the GUI title/status and first engine log line; `/cat/status` must report `minimum_supported_clients: 25` and `max_clients: 32`.",
+  "Confirm **" + VER + "** in the GUI title/status and first engine log line; `/cat/status` must report `minimum_supported_clients: 25` and `max_clients: 32`.",
 ]));
 
 c.push(L.h1("4. Rig backends"));

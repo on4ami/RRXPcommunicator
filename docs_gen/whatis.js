@@ -3,14 +3,17 @@
 const fs = require('fs');
 const { Document, Packer, Paragraph, TextRun, PageBreak } = require('docx');
 const L = require('./lib');
-const VER = process.argv[2] || "1.2.3";
-const DATE = process.argv[3] || "16 oktober 2026";
+// Version and date default to rrxp_version.py, so the documents always carry the current release.
+const PV = (() => { try { const t = fs.readFileSync(require('path').join(__dirname, '..', 'rrxp_version.py'), 'utf8');
+  return { v: (t.match(/__version__\s*=\s*"([^"]+)"/) || [])[1], d: (t.match(/VERSION_DATE\s*=\s*"([^"]+)"/) || [])[1] }; } catch (e) { return {}; } })();
+const VER = process.argv[2] || PV.v || "?";
+const DATE = process.argv[3] || PV.d || "";
 const OUT = process.argv[4] || "RRXP Communicator what is.docx";
 const c = [];
 
 c.push(new Paragraph({ style: "Title", children: [new TextRun("RRXP Communicator")] }));
 c.push(new Paragraph({ spacing: { after: 180 }, children: [new TextRun({ text: `Wat is het en hoe gebruik je release ${VER}?`, size: 28, color: "404040" })] }));
-c.push(...L.note(`Release ${VER}`, `Bijgewerkt ${DATE}. Gelijktijdig gebruik door minstens 25 webgebruikers; standaard 32 CAT-WebSocketverbindingen met veilige burst-afhandeling.`));
+c.push(...L.note(`Release ${VER}`, `Bijgewerkt ${DATE}. Dit document beschrijft release ${VER}. Alle wijzigingen per release staan in CHANGELOG.txt en RELEASE_NOTES_${VER}.md; hoofdstuk 2 toont het belangrijkste sinds 1.2.3.`));
 c.push(L.p("**Platform:** Windows 10 / Windows 11 (64-bit). De kant-en-klare EXE's hebben geen Python nodig."));
 c.push(new Paragraph({ children: [new PageBreak()] }));
 
@@ -23,7 +26,19 @@ c.push(...L.table(["Onderdeel", "Functie"], [
   ["Programma's", "WSJT-X/JTDX/fldigi via rigctld, minstens 25 RRXP-webgebruikers via CAT WebSocket, DX-spots en N1MM+ RadioInfo via UDP."],
 ], [2500, 6526]));
 
-c.push(L.h1("2. Nieuw in release 1.2.3"));
+c.push(L.h1("2. Nieuw sinds release 1.2.3"));
+c.push(...L.table(["Release", "Belangrijkste nieuwigheden"], [
+  ["1.3.0", "Tweede VFO via rigctl / CAT (f VFOB, F VFOB <hz>)."],
+  ["1.4.0 - 1.4.2", "QSO's loggen zoals WSJT-X: POST /wsjtx-log op de CAT-poort (WSJT-X- of N1MM-formaat, QTH-veld)."],
+  ["1.4.3", "WinKeyer voor de RRXPV2-pagina in de ingebouwde browser zonder COM-poortvraag ([winkeyer] port)."],
+  ["1.4.4 - 1.4.18", "Dashboard: RX/TX-VFO-markering, snelknoppen, RTTY/PKT-modeknoppen; updates in de app; OmniRig-mode- en RX-VFO-fixes; browserscript 6.x."],
+  ["1.4.19", "Icom RC-28 afstemknop (USB, geen driver)."],
+  ["1.4.20 - 1.4.22", "Ingebouwde browser: zoomen (Ctrl + / - / 0) en harde refresh (Ctrl+F5); modewissels van RRXP-pagina's bereiken altijd de rig."],
+  ["1.4.23 - 1.4.26", "Standaardbladwijzers K9AY en Beverages; de engine start automatisch na het opstarten ([gui] autostart)."],
+  ["1.4.27", "Rotor voor de K9AY- / Beverages-pagina's: Hamlib rotctld (TCP 4533) of PstRotator (UDP 12000) kiest de dichtstbijzijnde ontvangstrichting."],
+  ["1.4.28", "Dashboard toont alle actieve services en de actieve RRXP-ontvangstrichting per pagina."],
+], [2000, 7026]));
+c.push(L.h2("2.1 Release 1.2.3: meerdere CAT-gebruikers"));
 c.push(...L.table(["Onderwerp", "Wat is toegevoegd of opgelost"], [
   ["Minstens 25 gebruikers", "De gegarandeerde ondergrens is 25 gelijktijdige CAT-gebruikers; standaard zijn 32 slots beschikbaar."],
   ["Verbindingspiek", "De TCP-wachtrij is verhoogd naar 128 zodat veel browsers na een herstart tegelijk kunnen verbinden."],
@@ -39,7 +54,7 @@ c.push(...L.table(["Onderwerp", "Wat is toegevoegd of opgelost"], [
 ], [2350, 6676]));
 c.push(L.p("Release 1.2.3 behoudt het `/proxy`-protocol van 1.2.2. Bestaande waarden onder 25 worden automatisch naar 25 verhoogd; de nieuwe standaard is 32."));
 
-c.push(L.h2("2.1 CAT instellen voor minstens 25 gebruikers"));
+c.push(L.h2("2.2 CAT instellen voor minstens 25 gebruikers"));
 c.push(...L.code([
   "[wsrigctl]", "enabled = yes", "host = 0.0.0.0", "port = 4531",
   "max_clients = 32", "allowed_origins = https://receiver.example", "log_traffic = no",
@@ -54,7 +69,7 @@ c.push(...L.table(["Onderdeel", "Waarde"], [
 
 c.push(L.h1("3. Installeren en starten"));
 c.push(...L.steps([
-  `Pak \`RRXP_communicator_${VER}_N1MM_share_safe.zip\` of het volledige bronpakket uit naar een tijdelijke map.`,
+  `Pak \`RRXP_communicator_${VER}.zip\` uit naar een tijdelijke map.`,
   "Start `install.bat` en daarna `install_gui.bat`. Een bestaande `rrxp_communicator.ini` blijft behouden; nieuwe standaarden verschijnen als `.new`.",
   "Start **RRXP communicator GUI**, open **Settings** en kies de rig-backend. Zet TMate2 uit wanneer die niet aanwezig is.",
   "Klik **Save & restart engine** en controleer de Log op de versie, de backend en de geopende services.",
@@ -152,7 +167,7 @@ c.push(...L.table(["Probleem", "Controle"], [
   ["CAT maakt geen verbinding", "Poort 4531, pad `/proxy`, toegestane Origin en `/cat/status` controleren."],
   ["Externe gebruiker verbindt niet", "Bind address, firewall, Origin en `catws`-URL controleren."],
   ["33e gebruiker blijft herverbinden", "Verwacht bij de standaard 32 slots. Verhoog `max_clients` alleen na capaciteitstest van de host."],
-  ["Welke versie draait?", "Linksboven in de GUI, eerste logregel of `--version`; huidige release is 1.2.3."],
+  ["Welke versie draait?", `Linksboven in de GUI, eerste logregel of \`--version\`; dit document hoort bij release ${VER}.`],
 ], [3000, 6026]));
 
 c.push(L.h1("9. Historiek en ondersteuning"));

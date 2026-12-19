@@ -1,4 +1,13 @@
-# RRXP Communicator (in RRXPV2) – v1.4.2
+# RRXP Communicator – v1.4.29
+
+Huidige versie: **1.4.29** (Windows 7-editie 1.4.28-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.27 en 1.4.28
+- **Rotor voor K9AY / Beverages**: een logprogramma of rotorprogramma stuurt "RRXP communicator" als rotor via Hamlib
+  rotctld (TCP 4533) of PstRotator (UDP 12000); de RRXP-pagina in de ingebouwde browser kiest de dichtstbijzijnde
+  ontvangstrichting. Module `rrxp_rotator.py`, INI-sectie `[rotator]`.
+- **Dashboard** toont alle actieve services (ook de rotor) en de actieve RRXP-ontvangstrichting per pagina.
 
 Kopie van de Communicator-bronbestanden uit `D:\RRXPcommunicator` (de hoofdmap met build-scripts,
 GUI, tests en documentatie). Wijzig de Communicator daar en zet deze map daarna gelijk.
@@ -25,8 +34,8 @@ Rig <-> RRXPV2 koppeling (rigctl via WebSocket `ws://127.0.0.1:4531`, rigctld TC
 
 ## Bestanden
 `rrxp_communicator.py` (engine), `rrxp_version.py`, `rrxp_credentials.py`, `rrxp_wsjtx_log.py`, `dxcluster_client.py`,
-`tmate2_display.py`, `tmate2_display_driver.py`, `rc28_controller.py` (Icom RC-28), `requirements.txt`, `rrxp_communicator.example.ini`,
-`CHANGELOG.txt`, `RELEASE_NOTES_1.4.0.md`. Installatie: `py -m pip install -r requirements.txt`.
+`tmate2_display.py`, `tmate2_display_driver.py`, `rc28_controller.py` (Icom RC-28), `rrxp_rotator.py` (rotor), `requirements.txt`, `rrxp_communicator.example.ini`,
+`CHANGELOG.txt`, `RELEASE_NOTES_<versie>.md`. Installatie: `py -m pip install -r requirements.txt`.
 
 ## Configuratie
 Voeg de URL van je RRXPV2-site (exact, zonder slash) toe aan het INI-bestand:
