@@ -1,5 +1,12 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.29-win7.1  2026-12-19
+- same as 1.4.29: upgrades keep your INI settings and only add what is missing
+  (new sections / keys from the default INI; [wsrigctl] allowed_origins always has
+  http://bev.rrxp.be:2305 https://k9ay.rrxp.be https://beverages.rrxp.be), at every
+  GUI start; old INI kept as rrxp_communicator.ini.before-<version>. The single
+  setup .exe of 1.4.29 is for Windows 10/11; Windows 7 keeps install_win7.bat.
+
 1.4.28-win7.1  2026-12-18
 - same as 1.4.28: Dashboard lists all running services (incl. rotator) and the active
   RRXP receive direction per K9AY / Beverages page

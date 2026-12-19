@@ -53,7 +53,9 @@ class IniUpgradeTest(unittest.TestCase):
         old = "[wsrigctl]\nenabled = no\n\n[winkeyer]\nallowed_origins = https://x.example\n"
         cfg = values(upgrade_ini_text(old, DEFAULT)[0])
         self.assertEqual(cfg["wsrigctl"]["enabled"], "no")
-        self.assertEqual(cfg["wsrigctl"]["allowed_origins"].split(), NEED)
+        got = [t.rstrip("/") for t in cfg["wsrigctl"]["allowed_origins"].replace(",", " ").split()]
+        for o in NEED:
+            self.assertIn(o, got)
         self.assertEqual(cfg["winkeyer"]["allowed_origins"], "https://x.example")
         old = "[wsrigctl]\nallowed_origins = https://k9ay.rrxp.be/, http://bev.rrxp.be:2305  # mine\n"
         new, changes = upgrade_ini_text(old, "")

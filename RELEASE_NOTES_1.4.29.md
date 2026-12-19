@@ -45,4 +45,5 @@ or older than the source. `make_release.bat` now builds it too (`-NoInstaller` t
 
 ## Windows 7
 
-No change: the setup needs Windows 10/11. The Win7 edition keeps `install_win7.bat`.
+1.4.29-win7.1 has the same INI upgrade. The setup needs Windows 10/11; the Win7 edition keeps
+`install_win7.bat`.
