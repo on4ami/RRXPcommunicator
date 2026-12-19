@@ -309,6 +309,8 @@ COMMAND LINE
 BUILD, INSTALL, SHARE (source folder)
   build_windows.bat, build_gui.bat     -> dist\*.exe and release\RRXP_communicator_<v>\
   install.bat, install_gui.bat         install on this PC (newest EXE is taken)
+  make_installer.bat                   release\RRXP_communicator_Setup_<v>.exe:
+                                       one setup for GUI + console program
   make_share.bat [-Source]             release\RRXP_communicator_<v>_share.zip for
                                        other users: default INI (backend omnirig,
                                        callsign N0CALL), no personal data

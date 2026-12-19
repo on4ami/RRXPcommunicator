@@ -16,6 +16,7 @@ Documentation and build
   CHANGELOG.txt               release history
   RELEASE_NOTES_1.4.2.md      current release notes
   make_release.ps1            sanitized Windows release builder
+  make_installer.ps1/.bat     single setup (Inno Setup, rrxp_setup.iss)
   *.spec, build_*.ps1/.bat    PyInstaller build definitions
 
 Verification

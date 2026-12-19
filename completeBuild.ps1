@@ -7,3 +7,4 @@
 .\install.bat
 .\install_gui.bat
 .\make_share.bat
+.\make_installer.bat

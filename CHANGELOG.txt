@@ -1,5 +1,20 @@
 RRXP communicator - change log
 ==============================
+1.4.29  2026-12-19
+- One installer: RRXP_communicator_Setup_<version>.exe replaces the two
+  steps install.bat + install_gui.bat. Per user, no administrator rights,
+  default folder %LOCALAPPDATA%\RRXP_communicator (same as before, so the
+  in-app updater keeps working and existing installs are upgraded). Installs
+  rrxp_gui.exe and rrxp_communicator.exe, docs and the browser script; keeps
+  an existing rrxp_communicator.ini (also on uninstall); Start menu group,
+  optional desktop shortcut, old install.bat shortcuts removed; installs the
+  Edge WebView2 runtime only when it is missing; optional firewall rule
+  (Private profile, asks for administrator rights only then); stops a
+  running GUI / engine first; uninstall via Settings > Apps. Dutch and
+  English. Built with make_installer.bat (Inno Setup 6, rrxp_setup.iss);
+  make_release.bat now also builds it (-NoInstaller to skip). The program
+  itself is unchanged.
+
 1.4.28  2026-12-18
 - Dashboard > Services now lists what the engine really runs, with its port
   or device: Browser script / API, rigctld, CAT WebSocket, WinKeyer bridge,

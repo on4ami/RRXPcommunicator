@@ -4,16 +4,19 @@
       .\make_release.bat              check, sanitize, build, package (incl. source)
       .\make_release.bat -NoBuild     use the EXEs already in dist\ (must be current)
       .\make_release.bat -NoSource    program package only
+      .\make_release.bat -NoInstaller no RRXP_communicator_Setup_<version>.exe
 
   Output:  release\RRXP_communicator_<version>.zip  (+ folder of the same name)
            with MANIFEST.txt and SHA256SUMS.txt
+           release\RRXP_communicator_Setup_<version>.exe  (single installer,
+           make_installer.ps1; skipped with a warning when Inno Setup is missing)
 
   The package never contains your own rrxp_communicator.ini, logins, sound-card
   choice, bookmarks, receiver lists, logs, backups or build folders: the INI is
   rrxp_communicator.default.ini (backend omnirig, callsign N0CALL, cluster ON0DXK off, TMate2 off).
   The script stops on any check that fails - nothing half-finished is zipped.
 #>
-param([switch]$NoBuild, [switch]$NoSource)
+param([switch]$NoBuild, [switch]$NoSource, [switch]$NoInstaller)
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 function Info($m) { Write-Host "[release] $m" -ForegroundColor Cyan }
@@ -47,6 +50,7 @@ $required = @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_vers
               "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py",
               "build_windows.bat", "build_windows.ps1", "build_gui.bat", "build_gui.ps1",
               "install.bat", "install_rrxp.ps1", "install_gui.bat", "install_gui_shortcut.ps1",
+              "make_installer.bat", "make_installer.ps1", "rrxp_setup.iss",
               "rrxp_communicator.ico", "rrxp_communicator.default.ini", "userscripts\rrxp_sdr_sync.user.js",
               "README.txt", "README_GUI.txt", "README_HRD_IP.txt", "CHANGELOG.txt",
               "RELEASE_NOTES_$ver.md")
@@ -135,6 +139,7 @@ if (-not $NoSource) {
                      "build_windows.bat", "build_windows.ps1", "build_gui.bat", "build_gui.ps1",
                      "install.bat", "install_rrxp.ps1", "install_gui.bat", "install_gui_shortcut.ps1",
                      "make_share.bat", "make_share.ps1", "make_release.bat", "make_release.ps1", "sanitize_source.py",
+                     "make_installer.bat", "make_installer.ps1", "rrxp_setup.iss",
                      "rrxp_communicator.ico", "rrxp_communicator.default.ini", "README.txt", "README_GUI.txt",
                      "README_HRD_IP.txt", "CHANGELOG.txt", "RELEASE_NOTES_1.4.0.md", "RELEASE_NOTES_1.4.1.md",
                      "RELEASE_NOTES_$ver.md", ".gitignore")) { if (Test-Path $f) { Copy-Item $f $s } }
@@ -184,3 +189,10 @@ $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 Info "done: $zip"
 Info "files: $($files.Count)   size: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB"
 Info "SHA256: $h"
+
+# ---------------------------------------------------------------- 7. single installer
+if (-not $NoInstaller) {
+    Info "building the single installer"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "make_installer.ps1") -NoBuild
+    if ($LASTEXITCODE -ne 0) { Warn "installer not built - run make_installer.bat after fixing the error above" }
+}
