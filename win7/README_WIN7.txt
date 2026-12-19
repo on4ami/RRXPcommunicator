@@ -1,10 +1,10 @@
-RRXP communicator 1.4.2-win7.1 - Windows 7 editie
+RRXP communicator 1.4.28-win7.1 - Windows 7 editie
 =================================================
-Gestripte build van RRXP communicator 1.4.2 die draait op Windows 7 SP1
+Gestripte build van RRXP communicator 1.4.28 die draait op Windows 7 SP1
 (32- en 64-bit). Dezelfde engine en dezelfde INI als de gewone versie;
 alleen wat op Windows 7 niet werkt is aangepast of afgeschermd.
 
-WAAROM WERKT DE GEWONE 1.4.2 NIET OP WINDOWS 7?
+WAAROM WERKT DE GEWONE VERSIE NIET OP WINDOWS 7?
   * de EXE's zijn gebouwd met Python 3.13 64-bit; Python 3.9+ draait niet op
     Windows 7 (3.8.10 is de laatste)
   * de code gebruikt dataclass(slots=True) (Python 3.10+) en
@@ -25,7 +25,7 @@ WAT IS ER ANDERS IN DEZE EDITIE
   * GUI controleert bij de start of WebView2 aanwezig is en toont anders een
     duidelijke melding (in plaats van een kapot venster)
   * nieuwe installer install_win7.bat: puur batch + VBScript, geen PowerShell
-  * versie 1.4.2-win7.1 (bestandseigenschappen 1.4.2.7)
+  * versie <versie>-win7.1 (bestandseigenschappen <versie>.7)
 
 WAT BLIJFT WERKEN (getest onder Python 3.8)
   alle rig-backends (omnirig, hrd, hrdip, kenwood, yaesu, icom, icomtcp,
@@ -51,7 +51,7 @@ VEREISTEN OP DE WINDOWS 7 PC
   * GUI: .NET Framework 4.8 en WebView2 Runtime 109 (x86 of x64)
 
 INSTALLEREN OP DE WINDOWS 7 PC
-  1. Pak RRXP_communicator_1.4.2-win7.1.zip uit
+  1. Pak RRXP_communicator_<versie>-win7.1.zip uit
   2. install_win7.bat                    -> %LOCALAPPDATA%\RRXP_communicator
      install_win7.bat D:\RRXP            ander pad
      install_win7.bat D:\RRXP firewall   (als administrator, alleen voor LAN)
@@ -68,5 +68,5 @@ BOUWEN (op je gewone Windows 10/11 PC, in deze map win7\)
   2. build_win7.bat           (of: build_win7.bat -Clean / -NoGui / -NoZip)
      maakt .venv38, installeert requirements-win7.txt, draait de tests,
      bouwt dist\rrxp_communicator.exe en dist\rrxp_gui.exe en
-     release\RRXP_communicator_1.4.2-win7.1\ + .zip
+     release\RRXP_communicator_<versie>-win7.1\ + .zip
   De originele bestanden in de map erboven worden niet aangeraakt.
