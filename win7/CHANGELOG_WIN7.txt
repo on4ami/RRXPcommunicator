@@ -3,6 +3,8 @@ RRXP communicator - Windows 7 edition - change log
 1.4.30-win7.1  2026-12-19
 - same as 1.4.30: rotctld connections no longer flood the log (first connection per
   host at INFO, the rest only in the debug log)
+- same as 1.4.30: 80 m FT8 spots (3573 kHz) are DIG instead of CW, so grabbing one
+  no longer puts the rig in CW
 
 1.4.29-win7.1  2026-12-19
 - same as 1.4.29: upgrades keep your INI settings and only add what is missing
