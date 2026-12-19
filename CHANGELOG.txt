@@ -1,5 +1,12 @@
 RRXP communicator - change log
 ==============================
+1.4.30  2026-12-19
+- Rotator log: a logger that opens a new rotctld connection for every poll
+  (every 3 s) filled the log with "rotctld client ... / closed" lines. Now
+  only the first connection from each host is logged (INFO); every connect
+  and close is still in the debug log. Heading and direction lines are
+  shorter ("rotctld -> 197 deg", "beverages.rrxp.be listens at 180 deg").
+
 1.4.29  2026-12-19
 - One installer: RRXP_communicator_Setup_<version>.exe replaces the two
   steps install.bat + install_gui.bat. Per user, no administrator rights,

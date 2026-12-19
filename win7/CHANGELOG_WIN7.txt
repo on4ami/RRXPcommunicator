@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.30-win7.1  2026-12-19
+- same as 1.4.30: rotctld connections no longer flood the log (first connection per
+  host at INFO, the rest only in the debug log)
+
 1.4.29-win7.1  2026-12-19
 - same as 1.4.29: upgrades keep your INI settings and only add what is missing
   (new sections / keys from the default INI; [wsrigctl] allowed_origins always has

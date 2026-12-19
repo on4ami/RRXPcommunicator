@@ -68,7 +68,7 @@ class RotatorHub:
             self.seq += 1
             self.source = source
             self._cond.notify_all()
-        LOG.info("rotator %s -> %.0f deg", source or "?", az)
+        LOG.info("%s -> %.0f deg", source or "?", az)
         return az
 
     def wait_change(self, seq: int, timeout: float) -> Tuple[int, Optional[float]]:
@@ -90,7 +90,7 @@ class RotatorHub:
                 self.pages[conn].update(az=az, rx=rx, name=name, page=page or self.pages[conn]["page"],
                                         ts=self.pos_ts)
         if changed:
-            LOG.info("rotator: %s listens at %.0f deg%s", page or "RRXP page", az,
+            LOG.info("%s listens at %.0f deg%s", page or "RRXP page", az,
                      f" ({rx})" if rx else "")
 
     def position(self) -> float:
@@ -194,10 +194,23 @@ class RotctlProtocol:
 
 class _RotctldHandler(socketserver.StreamRequestHandler):
     proto: RotctlProtocol = None
+    # Loggers often open a new connection for every poll (every few seconds),
+    # so connect / close is only logged at INFO the first time a host is seen
+    # (1.4.29); every connection is in the debug log.
+    _seen_hosts: set = set()
+    _seen_lock = threading.Lock()
 
     def handle(self):
         peer = "%s:%d" % self.client_address[:2]
-        LOG.info("rotctld client %s", peer)
+        host = self.client_address[0]
+        with self._seen_lock:
+            first = host not in self._seen_hosts
+            self._seen_hosts.add(host)
+        if first:
+            LOG.info("rotctld client %s connected (further connects from %s only in the debug log)",
+                     peer, host)
+        else:
+            LOG.debug("rotctld client %s", peer)
         try:
             for raw in self.rfile:
                 text = raw.decode("ascii", "ignore")
@@ -216,7 +229,7 @@ class _RotctldHandler(socketserver.StreamRequestHandler):
                     break
         except (ConnectionError, OSError):
             pass
-        LOG.info("rotctld client closed %s", peer)
+        LOG.debug("rotctld client closed %s", peer)
 
 
 # On Windows SO_REUSEADDR lets a second program bind the same port and steal

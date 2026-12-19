@@ -132,6 +132,17 @@ class ServerTests(unittest.TestCase):
             tx.sendto(b"<PST>AZ?</PST>", ("127.0.0.1", self.udp))
             self.assertEqual(rx.recv(64), b"AZ:315\r")
 
+    def test_repeated_connections_logged_once(self):
+        rot._RotctldHandler._seen_hosts.clear()
+        with self.assertLogs("rotator", level="DEBUG") as cm:
+            for _ in range(5):
+                with socket.create_connection(("127.0.0.1", self.tcp), timeout=3) as c:
+                    c.sendall(b"p\n")
+                    c.recv(64)
+            time.sleep(0.2)
+        info = [r for r in cm.records if r.levelname == "INFO" and "rotctld client" in r.getMessage()]
+        self.assertEqual(len(info), 1)
+
     def test_disabled(self):
         cfg = cfg_for(rotctld_port=free_port())
         cfg["rotator"]["enabled"] = "no"
