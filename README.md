@@ -1,7 +1,16 @@
 # RRXP Communicator – v1.4.29
 
-Huidige versie: **1.4.29** (Windows 7-editie 1.4.28-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.29** (Windows 7-editie 1.4.29-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.29
+- **Eén installer**: `RRXP_communicator_Setup_1.4.29.exe` installeert GUI, consoleprogramma, documentatie en
+  browserscript in `%LOCALAPPDATA%\RRXP_communicator` (geen administratorrechten nodig), met startmenu, optionele
+  snelkoppeling op het bureaublad, WebView2 als die ontbreekt en optioneel een firewallregel. De zip met
+  `install.bat` blijft beschikbaar.
+- **Upgrade behoudt je instellingen**: een bestaande `rrxp_communicator.ini` wordt nooit overschreven; nieuwe
+  secties en sleutels worden toegevoegd en `[wsrigctl] allowed_origins` krijgt de RRXP-adressen die ontbreken.
+  Dit gebeurt in de setup en bij elke GUI-start (ook in de Windows 7-editie 1.4.29-win7.1).
 
 ## Nieuw in 1.4.27 en 1.4.28
 - **Rotor voor K9AY / Beverages**: een logprogramma of rotorprogramma stuurt "RRXP communicator" als rotor via Hamlib
