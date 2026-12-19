@@ -36,8 +36,8 @@ INSTALL ON A TARGET PC (no Python needed)
   Running GUI / engine are closed first. On an upgrade your INI settings stay;
   only missing settings are added (also at every GUI start), and [wsrigctl]
   allowed_origins always has http://bev.rrxp.be:2305 https://k9ay.rrxp.be
-  https://beverages.rrxp.be (old INI kept as rrxp_communicator.ini.before-<v>). Uninstall: Settings > Apps >
-  "RRXP communicator" (your INI is kept). Then go on with step 4 below.
+  https://beverages.rrxp.be (old INI kept as rrxp_communicator.ini.before-<v>).
+  Uninstall: Settings > Apps > "RRXP communicator" (your INI is kept). Then go on with step 4 below.
 
   Or by hand from the zip:
   1. Unzip RRXP_communicator_<version>.zip to a temporary folder
