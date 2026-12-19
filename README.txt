@@ -1,4 +1,4 @@
-RRXP communicator 1.4.21
+RRXP communicator 1.4.29
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -40,7 +40,7 @@ INSTALL ON A TARGET PC (no Python needed)
   "RRXP communicator" (your INI is kept). Then go on with step 4 below.
 
   Or by hand from the zip:
-  1. Unzip RRXP_communicator_1.4.21.zip to a temporary folder
+  1. Unzip RRXP_communicator_<version>.zip to a temporary folder
   2. install.bat          console program, INI, shortcuts
        install.bat -Target D:\RRXP     other folder
        install.bat -Firewall           (as administrator) only for LAN access
