@@ -12,8 +12,17 @@ RRXP communicator - change log
   (Private profile, asks for administrator rights only then); stops a
   running GUI / engine first; uninstall via Settings > Apps. Dutch and
   English. Built with make_installer.bat (Inno Setup 6, rrxp_setup.iss);
-  make_release.bat now also builds it (-NoInstaller to skip). The program
-  itself is unchanged.
+  make_release.bat now also builds it (-NoInstaller to skip).
+- Upgrades keep your settings and add what is missing: an existing
+  rrxp_communicator.ini gets the sections and keys of the shipped default INI
+  it lacks (with their comments); your own values are never changed. [wsrigctl]
+  allowed_origins always contains at least http://bev.rrxp.be:2305,
+  https://k9ay.rrxp.be and https://beverages.rrxp.be (missing ones are
+  appended, your own entries stay). Done by the setup and at every GUI start
+  (so also after an in-app update or a zip install); the INI before the first
+  change is kept as rrxp_communicator.ini.before-<version>. Older forms the
+  program still reads are respected (an INI with only [hrd], [gui] auto_start).
+  New module rrxp_ini_upgrade.py, rrxp_gui.exe --upgrade-ini.
 
 1.4.28  2026-12-18
 - Dashboard > Services now lists what the engine really runs, with its port

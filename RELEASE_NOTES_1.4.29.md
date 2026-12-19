@@ -20,7 +20,19 @@ Release date: 2026-12-19
 - Uninstall via Settings > Apps > RRXP communicator.
 - Dutch and English.
 
-The zip with `install.bat` stays available. The program itself is unchanged from 1.4.28.
+The zip with `install.bat` stays available.
+
+## Upgrades keep your settings
+
+- An existing `rrxp_communicator.ini` is never overwritten. Sections and keys that are new in the
+  default INI are added (with their comments); every value you set stays as it is.
+- `[wsrigctl] allowed_origins` always contains at least `http://bev.rrxp.be:2305`,
+  `https://k9ay.rrxp.be` and `https://beverages.rrxp.be`. Missing ones are appended; your own entries
+  stay.
+- This runs in the setup and at every GUI start, so also after an in-app update or a zip install.
+  Before the first change the old INI is kept as `rrxp_communicator.ini.before-1.4.29`.
+- Older forms the program still reads are respected: an INI with only `[hrd]` gets no `[rig]`, and
+  `[gui] auto_start` from 1.4.24 gets no `autostart` next to it.
 
 Windows shows a SmartScreen warning for the setup because it is not code-signed: click
 "More info" > "Run anyway".

@@ -10,7 +10,9 @@
 ;   * installs rrxp_gui.exe + rrxp_communicator.exe, docs and the browser
 ;     script to %LOCALAPPDATA%\RRXP_communicator (same folder as install.bat
 ;     and the in-app updater, so existing installs are simply upgraded)
-;   * keeps an existing rrxp_communicator.ini (never overwritten, never removed)
+;   * keeps an existing rrxp_communicator.ini (never overwritten, never removed);
+;     only missing sections / keys and the required [wsrigctl] allowed_origins
+;     entries are added (rrxp_gui.exe --upgrade-ini, rrxp_ini_upgrade.py)
 ;   * Start menu group + optional desktop shortcut, removes the old
 ;     install.bat / install_gui.bat shortcuts
 ;   * installs the Edge WebView2 runtime only when it is missing
@@ -85,6 +87,8 @@ nl.WebView2Msg=Microsoft Edge WebView2 Runtime installeren...
 en.WebView2Msg=Installing the Microsoft Edge WebView2 Runtime...
 nl.FirewallMsg=Firewallregel toevoegen...
 en.FirewallMsg=Adding the firewall rule...
+nl.IniMsg=Instellingen bijwerken (je eigen waarden blijven)...
+en.IniMsg=Updating settings (your own values are kept)...
 nl.LaunchGui=RRXP communicator nu starten
 en.LaunchGui=Start RRXP communicator now
 nl.NoWebView2=De Microsoft Edge WebView2 Runtime is niet gevonden.%n%nInstalleer hem later via https://go.microsoft.com/fwlink/p/?LinkId=2124703, anders opent RRXP communicator niet.
@@ -107,6 +111,8 @@ Source: "dist\{#GuiExe}";    DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\{#EngineExe}"; DestDir: "{app}"; Flags: ignoreversion
 ; the shipped (sanitized) defaults, only when there is no INI yet; kept on uninstall
 Source: "rrxp_communicator.default.ini"; DestDir: "{app}"; DestName: "rrxp_communicator.ini"; Flags: onlyifdoesntexist uninsneveruninstall
+; the defaults themselves: an existing INI gets missing sections / keys from it ([Run] --upgrade-ini)
+Source: "rrxp_communicator.default.ini"; DestDir: "{app}"; Flags: ignoreversion
 Source: "rrxp_communicator.ico";  DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt";             DestDir: "{app}"; Flags: ignoreversion
 Source: "README_GUI.txt";         DestDir: "{app}"; Flags: ignoreversion
@@ -132,6 +138,8 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#GuiExe}";   WorkingDir: "{a
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "{cm:WebView2Msg}"; Flags: waituntilterminated; Check: NeedsWebView2
 #endif
 Filename: "{cmd}"; Parameters: "/c netsh advfirewall firewall delete rule name=""RRXP communicator"" >nul 2>&1 & netsh advfirewall firewall add rule name=""RRXP communicator"" dir=in action=allow program=""{app}\{#EngineExe}"" profile=private enable=yes & netsh advfirewall firewall add rule name=""RRXP communicator"" dir=in action=allow program=""{app}\{#GuiExe}"" profile=private enable=yes"; StatusMsg: "{cm:FirewallMsg}"; Verb: "runas"; Flags: shellexec runhidden waituntilterminated; Tasks: firewall
+; existing INI: add missing settings, the user's own values stay (backup rrxp_communicator.ini.before-<version>)
+Filename: "{app}\{#GuiExe}"; Parameters: "--upgrade-ini"; WorkingDir: "{app}"; StatusMsg: "{cm:IniMsg}"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#GuiExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchGui}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

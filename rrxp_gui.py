@@ -37,6 +37,7 @@ from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from rrxp_version import __version__, VERSION_DATE
+from rrxp_ini_upgrade import upgrade_ini_file
 
 GUI_NAME = "RRXP communicator"
 GITHUB_RELEASE_API = "https://api.github.com/repos/on4ami/RRXPcommunicator/releases/latest"
@@ -3334,18 +3335,40 @@ def load_ui() -> str:
     raise SystemExit("rrxp_gui.html not found next to the program")
 
 
+def upgrade_ini() -> list[str]:
+    """Add settings that are missing from the user's INI (1.4.29): new sections and
+    keys from the shipped default INI, required [wsrigctl] allowed_origins entries.
+    The user's own values are never changed; see rrxp_ini_upgrade.py."""
+    for default in (app_dir() / "rrxp_communicator.default.ini",
+                    bundle_dir() / "rrxp_communicator.default.ini"):
+        if default.is_file():
+            try:
+                return upgrade_ini_file(INI_PATH, default, __version__)
+            except (OSError, UnicodeError) as exc:
+                return [f"failed: {exc}"]
+    return []
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--engine":
         return run_engine(sys.argv[2:])
     if "--version" in sys.argv:
         print(f"{GUI_NAME} GUI {__version__} ({VERSION_DATE})")
         return 0
+    if "--upgrade-ini" in sys.argv:          # run by the setup after copying the files
+        changes = upgrade_ini()
+        if sys.stdout:                       # None in the windowed EXE
+            print("\n".join(changes) or "INI is up to date")
+        return 1 if any(c.startswith("failed:") for c in changes) else 0
+    ini_changes = upgrade_ini()
     try:
         import webview
     except ImportError:
         print("pywebview missing:  py -m pip install pywebview")
         return 2
     api = Api()
+    for change in ini_changes:
+        api.engine.add(f"[gui] INI upgrade: {change}")
     api._start_update_check()
     try:
         api.tile_port = start_tile_server(api.engine.add)

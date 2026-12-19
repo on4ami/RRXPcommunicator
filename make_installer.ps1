@@ -40,7 +40,7 @@ function ExeState($name, $sources) {
 $engineSrc = @("rrxp_communicator.py", "rrxp_version.py", "dxcluster_client.py", "rrxp_credentials.py",
                "rrxp_wsjtx_log.py", "rrxp_rotator.py", "tmate2_display.py", "tmate2_display_driver.py",
                "rc28_controller.py")
-$guiSrc = $engineSrc + @("rrxp_gui.py", "rrxp_gui.html")
+$guiSrc = $engineSrc + @("rrxp_gui.py", "rrxp_gui.html", "rrxp_ini_upgrade.py", "rrxp_communicator.default.ini")
 $builds = @(
     @{ Exe = "rrxp_communicator.exe"; Bat = "build_windows.bat"; Src = $engineSrc },
     @{ Exe = "rrxp_gui.exe";          Bat = "build_gui.bat";     Src = $guiSrc }
@@ -50,7 +50,7 @@ foreach ($b in $builds) {
     if ($Rebuild -or $state -ne "ok") {
         if ($NoBuild) { Fail "dist\$($b.Exe) is $state - build again (without -NoBuild)" }
         Info "building $($b.Exe) ($(if ($Rebuild) { 'rebuild' } else { $state }))"
-        & cmd /c $b.Bat
+        & cmd /c "`"$(Join-Path $PSScriptRoot $b.Bat)`""
         if ($LASTEXITCODE -ne 0) { Fail "$($b.Bat) failed" }
         $state = ExeState $b.Exe $b.Src
         if ($state -ne "ok") { Fail "dist\$($b.Exe) is $state after the build" }

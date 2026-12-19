@@ -44,10 +44,10 @@ if (-not $top -or $top.Matches[0].Groups[1].Value -ne $ver) {
 }
 
 $required = @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py", "dxcluster_client.py",
-              "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py",
+              "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py", "rrxp_ini_upgrade.py",
               "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.spec", "rrxp_gui.spec",
               "test_rrxp_regressions.py", "PACKAGE_CONTENTS.txt", "rrxp_communicator.example.ini",
-              "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py",
+              "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py", "tests\test_ini_upgrade.py",
               "build_windows.bat", "build_windows.ps1", "build_gui.bat", "build_gui.ps1",
               "install.bat", "install_rrxp.ps1", "install_gui.bat", "install_gui_shortcut.ps1",
               "make_installer.bat", "make_installer.ps1", "rrxp_setup.iss",
@@ -132,7 +132,7 @@ if (-not $NoSource) {
     New-Item -ItemType Directory -Force -Path $s | Out-Null
     New-Item -ItemType Directory -Force -Path "$s\tests" | Out-Null
     foreach ($f in @("rrxp_communicator.py", "rrxp_gui.py", "rrxp_gui.html", "rrxp_version.py", "dxcluster_client.py",
-                     "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py",
+                     "rrxp_credentials.py", "rrxp_wsjtx_log.py", "rrxp_rotator.py", "rrxp_ini_upgrade.py",
                      "tmate2_display.py", "tmate2_display_driver.py", "rc28_controller.py", "rrxp_communicator.spec", "rrxp_gui.spec",
                      "test_rrxp_regressions.py", "PACKAGE_CONTENTS.txt", "rrxp_communicator.example.ini",
                      "requirements.txt", "requirements-build.txt", "requirements-gui.txt",
@@ -144,7 +144,7 @@ if (-not $NoSource) {
                      "README_HRD_IP.txt", "CHANGELOG.txt", "RELEASE_NOTES_1.4.0.md", "RELEASE_NOTES_1.4.1.md",
                      "RELEASE_NOTES_$ver.md", ".gitignore")) { if (Test-Path $f) { Copy-Item $f $s } }
     Copy-Item "rrxp_communicator.default.ini" "$s\rrxp_communicator.ini"
-    Copy-Item "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py", "tests\test_updater_env.py", "tests\test_api_bridge.py" "$s\tests"
+    Copy-Item "tests\test_cat_frontend.py", "tests\test_tracked_vfo_userscript.py", "tests\test_updater_env.py", "tests\test_api_bridge.py", "tests\test_ini_upgrade.py" "$s\tests"
     foreach ($d in @("userscripts", "docs_gen", "tmate2_reference")) {
         if (Test-Path $d) { Copy-Item -Recurse $d $s }
     }

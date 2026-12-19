@@ -12,7 +12,7 @@ function Fail($m) { Write-Host "[gui-build] ERROR: $m" -ForegroundColor Red; exi
 
 foreach ($f in @("rrxp_gui.py", "rrxp_gui.html", "rrxp_gui.spec", "requirements-gui.txt",
                  "requirements-build.txt", "rrxp_communicator.py", "rrxp_version.py",
-                 "rrxp_communicator.ico")) {
+                 "rrxp_communicator.ico", "rrxp_ini_upgrade.py", "rrxp_communicator.default.ini")) {
     if (-not (Test-Path $f)) { Fail "missing file: $f (copy the GUI files into the source folder)" }
 }
 $Version = (Select-String -Path "rrxp_version.py" -Pattern '__version__\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
