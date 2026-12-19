@@ -119,6 +119,10 @@ if (-not $NoGui) {
 }
 
 # ---- 5. release folder + zip ----------------------------------------------------
+# release notes of the main version this edition is built from (x.y.z-win7.N -> RELEASE_NOTES_x.y.z.md)
+$mainVersion = ($Version -split '-win7')[0]
+$notes = "RELEASE_NOTES_$mainVersion.md"
+if (-not (Test-Path "..\$notes")) { Fail "..\$notes not found - add the release notes of $mainVersion first" }
 $name = "RRXP_communicator_$Version"
 $rel  = Join-Path $PSScriptRoot "release\$name"
 Remove-Item -Recurse -Force $rel -ErrorAction SilentlyContinue
@@ -127,7 +131,7 @@ Copy-Item "dist\rrxp_communicator.exe", "rrxp_communicator.ico" $rel
 Copy-Item "rrxp_communicator.default.ini" (Join-Path $rel "rrxp_communicator.default.ini")
 if (-not $NoGui) { Copy-Item "dist\rrxp_gui.exe" $rel }
 foreach ($f in @("install_win7.bat", "make_shortcut.vbs", "README_WIN7.txt", "CHANGELOG_WIN7.txt",
-                 "..\README.md", "..\README.txt", "..\README_GUI.txt", "..\README_HRD_IP.txt", "..\CHANGELOG.txt", "..\RELEASE_NOTES_1.4.21.md")) {
+                 "..\README.md", "..\README.txt", "..\README_GUI.txt", "..\README_HRD_IP.txt", "..\CHANGELOG.txt", "..\$notes")) {
     if (Test-Path $f) { Copy-Item $f $rel }
 }
 if (Test-Path "userscripts") { Copy-Item -Recurse "userscripts" $rel }

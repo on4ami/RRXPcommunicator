@@ -33,6 +33,14 @@ class DocVersionTests(unittest.TestCase):
         self.assertIn(f"Windows 7-editie {v})", (ROOT / "README.md").read_text(encoding="utf-8-sig"),
                       f"README.md must name Windows 7 edition {v}")
 
+    def test_win7_build_ships_current_release_notes(self):
+        # 1.4.29-win7.1 shipped RELEASE_NOTES_1.4.21.md: the name must follow the version
+        p = ROOT / "win7" / "build_win7.ps1"
+        if not p.exists():
+            self.skipTest("no win7 folder")
+        self.assertNotRegex(p.read_text(encoding="utf-8-sig"), r"RELEASE_NOTES_\d",
+                            "build_win7.ps1 must take RELEASE_NOTES_<main version>.md, not a fixed one")
+
     def test_doc_generators_follow_rrxp_version(self):
         for name in ("guide.js", "whatis.js"):
             with self.subTest(gen=name):
