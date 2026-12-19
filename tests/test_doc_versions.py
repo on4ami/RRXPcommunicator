@@ -1,4 +1,4 @@
-"""The documentation names the current version (1.4.28): Patrick wants every
+"""The documentation names the current version: Patrick wants every
 document to show the right version number. Bump these together with
 rrxp_version.py (win7/rrxp_version.py for README_WIN7.txt)."""
 import re
@@ -30,6 +30,8 @@ class DocVersionTests(unittest.TestCase):
             self.skipTest("no win7 folder")
         v = version(ROOT / "win7" / "rrxp_version.py")
         self.assertIn(v, first_line(p))
+        self.assertIn(f"Windows 7-editie {v})", (ROOT / "README.md").read_text(encoding="utf-8-sig"),
+                      f"README.md must name Windows 7 edition {v}")
 
     def test_doc_generators_follow_rrxp_version(self):
         for name in ("guide.js", "whatis.js"):
