@@ -1,4 +1,4 @@
-RRXP communicator 1.4.21
+RRXP communicator 1.4.28
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
