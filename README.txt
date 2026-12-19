@@ -1,4 +1,4 @@
-RRXP communicator 1.4.28
+RRXP communicator 1.4.29
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -27,7 +27,20 @@ PORTS (all 127.0.0.1 by default - no firewall rule needed)
   7373  outgoing to the DX cluster
 
 INSTALL ON A TARGET PC (no Python needed)
-  1. Unzip RRXP_communicator_1.4.21.zip to a temporary folder
+  Easiest (1.4.29): run RRXP_communicator_Setup_<version>.exe and click
+  through. It installs the GUI and the console program in
+  %LOCALAPPDATA%\RRXP_communicator (no administrator rights needed), adds a
+  Start menu group and a desktop shortcut, keeps an existing
+  rrxp_communicator.ini, installs the Edge WebView2 runtime only when missing
+  and can add the firewall rule (option, asks for administrator rights).
+  Running GUI / engine are closed first. On an upgrade your INI settings stay;
+  only missing settings are added (also at every GUI start), and [wsrigctl]
+  allowed_origins always has http://bev.rrxp.be:2305 https://k9ay.rrxp.be
+  https://beverages.rrxp.be (old INI kept as rrxp_communicator.ini.before-<v>).
+  Uninstall: Settings > Apps > "RRXP communicator" (your INI is kept). Then go on with step 4 below.
+
+  Or by hand from the zip:
+  1. Unzip RRXP_communicator_<version>.zip to a temporary folder
   2. install.bat          console program, INI, shortcuts
        install.bat -Target D:\RRXP     other folder
        install.bat -Firewall           (as administrator) only for LAN access
@@ -85,7 +98,10 @@ BUILD (source folder, Python 3.11-3.13 64-bit)
   make_share.bat [-Source] -> release\RRXP_communicator_<v>_share.zip
   make_release.bat         -> release\RRXP_communicator_<v>.zip: checks,
                               sanitizes the source, builds, packages with
-                              MANIFEST.txt and SHA256SUMS.txt
+                              MANIFEST.txt and SHA256SUMS.txt, then the setup
+  make_installer.bat       -> release\RRXP_communicator_Setup_<v>.exe (single
+                              installer, rrxp_setup.iss; builds the EXEs when
+                              needed, installs Inno Setup 6 via winget)
   Version: rrxp_version.py; history: CHANGELOG.txt
   Documents: docs_gen\guide.js / whatis.js (node, package "docx")
 

@@ -1,4 +1,4 @@
-RRXP communicator 1.4.28 - package contents
+RRXP communicator 1.4.29 - package contents
 ==========================================
 
 Core
@@ -7,6 +7,7 @@ Core
   rrxp_version.py            version 1.4.2 (2026-12-01)
   rrxp_credentials.py        origin-scoped credential storage
   rrxp_wsjtx_log.py          WSJT-X / N1MM QSO log message encoding
+  rrxp_ini_upgrade.py         adds missing INI settings on upgrade, keeps user values
   rrxp_rotator.py            Virtual rotator (rotctld / PstRotator) for the K9AY / Beverages pages
   dxcluster_client.py         DX cluster connection
   tmate2_display*.py          TMate2 display drivers
@@ -16,6 +17,7 @@ Documentation and build
   CHANGELOG.txt               release history
   RELEASE_NOTES_1.4.2.md      current release notes
   make_release.ps1            sanitized Windows release builder
+  make_installer.ps1/.bat     single setup (Inno Setup, rrxp_setup.iss)
   *.spec, build_*.ps1/.bat    PyInstaller build definitions
 
 Verification

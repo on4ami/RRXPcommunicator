@@ -1,6 +1,6 @@
-# RRXP Communicator – v1.4.28
+# RRXP Communicator – v1.4.29
 
-Huidige versie: **1.4.28** (Windows 7-editie 1.4.28-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.29** (Windows 7-editie 1.4.28-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
 
 ## Nieuw in 1.4.27 en 1.4.28

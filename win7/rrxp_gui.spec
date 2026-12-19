@@ -32,7 +32,8 @@ if not ICON.is_file():
     raise SystemExit(f"[spec] program icon not found: {ICON}")
 print(f"[spec] RRXP communicator GUI {VERSION}, icon: {ICON}")
 
-datas = [(str(root / "rrxp_gui.html"), ".")]
+datas = [(str(root / "rrxp_gui.html"), "."),
+         (str(root / "rrxp_communicator.default.ini"), ".")]
 for folder in ("tmate2_reference", "userscripts"):
     if (root / folder).is_dir():
         datas.append((str(root / folder), folder))
@@ -44,7 +45,7 @@ a = Analysis(
     pathex=[str(root)],
     datas=datas,
     hiddenimports=["rrxp_communicator", "rrxp_version", "dxcluster_client",
-                   "rrxp_credentials", "rrxp_wsjtx_log", "rrxp_rotator",
+                   "rrxp_credentials", "rrxp_wsjtx_log", "rrxp_rotator", "rrxp_ini_upgrade",
                    "tmate2_display", "tmate2_display_driver", "rc28_controller",
                    "hid", "bitstruct", "serial", "serial.tools.list_ports",
                    "pythoncom", "pywintypes", "win32com", "win32com.client",

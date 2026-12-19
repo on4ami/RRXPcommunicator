@@ -94,15 +94,21 @@ c.push(...L.table(["Item", "Value / behaviour"], [
 c.push(...L.note("Multi-user security", "For users on other PCs, bind to a trusted LAN address or 0.0.0.0, list the exact HTTPS frontend Origin, restrict TCP 4531 in the firewall, and use an authenticated TLS reverse proxy for internet or HTTPS deployments. Origin validation is not a substitute for authentication."));
 
 c.push(L.h1("3. Installation and upgrade"));
-c.push(L.h2("3.1 Install a packaged release"));
+c.push(L.h2("3.1 Install with the setup (recommended)"));
+c.push(...L.steps([
+  `Run \`RRXP_communicator_Setup_${VER}.exe\`. If Windows SmartScreen warns (the setup is not code-signed), click **More info** > **Run anyway**.`,
+  "Click through the wizard. No administrator rights are needed: it installs the GUI and the console program under `%LOCALAPPDATA%\\RRXP_communicator`, adds a Start menu group and, if ticked, a desktop shortcut and a firewall rule for other PCs on the network (only that option asks for administrator rights).",
+  "The setup closes a running GUI or engine first and installs the Edge WebView2 runtime only when it is missing.",
+  "Start **RRXP communicator**, open **Settings**, select the rig backend and configure optional services.",
+  "Click **Save & restart engine** and review the Log page.",
+]));
+c.push(...L.note("Existing configuration", "An existing `rrxp_communicator.ini` is never overwritten and stays when you uninstall. On an upgrade only missing sections and keys are added from the default INI (also at every GUI start); your own values stay. `[wsrigctl] allowed_origins` always contains at least `http://bev.rrxp.be:2305`, `https://k9ay.rrxp.be` and `https://beverages.rrxp.be`. The INI before the first change is kept as `rrxp_communicator.ini.before-<version>`. Uninstall via Settings > Apps > RRXP communicator."));
+c.push(L.h2("3.1b Install from the zip"));
 c.push(...L.steps([
   `Extract \`RRXP_communicator_${VER}.zip\` to a new folder. Do not run programs directly from the zip.`,
   "Run `install.bat`. By default it installs under `%LOCALAPPDATA%\\RRXP_communicator` and creates shortcuts.",
   "Run `install_gui.bat` to install the GUI executable and its shortcuts.",
-  "Start **RRXP communicator GUI**, open **Settings**, select the rig backend and configure optional services.",
-  "Click **Save & restart engine** and review the Log page.",
 ]));
-c.push(...L.note("Existing configuration", "An existing `rrxp_communicator.ini` is not overwritten. New defaults are written to `.new`; merge new sections such as `[n1mm]` into an older installation manually or through the GUI."));
 
 c.push(L.h2("3.2 Upgrade from 1.2.2"));
 c.push(...L.bullets([
