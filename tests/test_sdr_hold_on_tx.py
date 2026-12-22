@@ -93,6 +93,45 @@ class Cases:
         self.r.set_state(freq_khz=14073.5)
         self.assertEqual(self.sdr(), 14074.0)
 
+    def fake_it(self, periods, tx_report, tx=13.4, step=0.2, slot=30.0, start_shifted=False):
+        """FT8, every other slot: what the pages show, sampled every step. tx_report(sec in TX) -> bool | None."""
+        out, t0 = [], self.t
+        while self.t - t0 < periods * slot:
+            s = (self.t - t0 + (5.0 if start_shifted else 0.0)) % slot
+            sending = s < tx
+            rep = tx_report(s) if sending else False
+            if rep is not None:
+                self.r.set_state(tx=rep)
+            self.r.set_state(freq_khz=3573.5 if sending else 3573.0)
+            out.append((self.t - t0, self.sdr()))
+            self.t += step
+        return out
+
+    def test_log_20261222_tx_late_or_missed(self):
+        # FTDX-9000 through OmniRig: TX seen 5 s late, once for a moment, or never
+        for name, rep in (("late", lambda s: s > 5.9), ("never", lambda s: False), ("no report", lambda s: None),
+                          ("flicker", lambda s: 5.9 < s < 7.0), ("good", lambda s: s > 0.5)):
+            with self.subTest(tx=name):
+                self.setUp()
+                self.r.set_state(freq_khz=3573.0, operator=True)
+                self.t += 20
+                self.assertEqual({khz for _, khz in self.fake_it(4, rep)}, {3573.0})
+
+    def test_engine_started_during_tx_recovers(self):
+        for name, rep in (("never", lambda s: False), ("good", lambda s: True)):
+            with self.subTest(tx=name):
+                self.r._sdr_view = self.r.SdrView()
+                self.r._state["tx"] = False
+                seen = self.fake_it(4, rep, start_shifted=True)
+                self.assertEqual({khz for t, khz in seen if t > 25}, {3573.0})
+
+    def test_fake_it_step_with_the_dial_is_followed_after_15_s(self):
+        self.r.set_state(freq_khz=14075.0)
+        self.t += 14.9
+        self.assertEqual(self.sdr(), 14074.0)
+        self.t += 0.2
+        self.assertEqual(self.sdr(), 14075.0)
+
     def test_released_after_tx_when_rig_stays(self):
         self.r.set_state(tx=True)
         self.r.set_state(freq_khz=14090.0)
@@ -212,6 +251,29 @@ class Cases:
                                           Freq=14074000, Mode=b.PM_DIG_U, Split=0, Vfo=0, Tx=tx)
             b.poll(False, False)
             self.assertEqual([e for e in b.read() if e[0] == "tx"], want)
+
+    def test_omnirig_asks_a_yaesu_itself(self):
+        r = self.r
+        b = r.OmniRigBackend(_sec())
+        sent = []
+        b._ensure_events = lambda: None
+        b.rig = types.SimpleNamespace(Status=b.ST_ONLINE, StatusStr="On-line", FreqA=3573500, FreqB=0, Freq=0,
+                                      Mode=b.PM_DIG_U, Split=0, Vfo=0, Tx=b.PM_RX, RigType="FTDX-9000V6_safe",
+                                      SendCustomCommand=lambda *a: sent.append(a))
+        tx = lambda: [e for e in b.read() if e[0] == "tx"]
+        b._setup_tx_query()
+        b.poll(False, False)
+        self.assertEqual(sent, [("TX;", 4, ";")])
+        self.assertEqual(tx(), [("tx", False)])          # no answer yet: OmniRig's own state
+        b.poll(False, False)
+        self.assertEqual(len(sent), 1)                   # one question at a time
+        tx()
+        for reply, want in (("TX2;RM07170;", True), ("RM08131;TX1;", True), ("TX0;RM09036;", False)):
+            b._on_custom_reply(b.rig_no, "TX;", reply)
+            b.poll(False, False)
+            self.assertEqual(tx(), [("tx", want)], reply)
+        b._on_custom_reply(b.rig_no, "TX;", "RM07170;")   # not an answer
+        self.assertEqual(tx(), [])
 
     def test_rigctld(self):
         b = self.r.RigctldBackend(_sec())

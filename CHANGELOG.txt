@@ -1,5 +1,17 @@
 RRXP communicator - change log
 ==============================
+1.4.36  2026-12-22
+- Hold the SDR frequency while the rig transmits ([rig] sdr_hold_on_tx): the SDR
+  still moved with FT8 on an FTDX-9000 through OmniRig, because the TX state came
+  5 s late or not at all. Fixed in two ways:
+  - with a Yaesu, OmniRig is asked to send TX; to the rig itself; an answer mixed
+    with those of other programs on the CAT line (TX2;RM07170;) is understood;
+  - in the DATA modes a move of exactly 500, 1000 or 1500 Hz ("Fake It") is held
+    for 15 s, also without a TX state. The pages follow such a move of the dial
+    after 15 s; every other change after 1.5 s; tuning on a page at once.
+- The log shows every change between TX and RX while the option is on, and no longer
+  repeats the FR0; / MD0C; answers when only the meter values behind them differ.
+
 1.4.35  2026-12-22
 - New option "Keep KiwiSDR active" (Settings > SDR / CW, [sdr] keep_alive = yes | no,
   --sdr-keep-alive), default off: KiwiSDR and Web-888 pages no longer disconnect
