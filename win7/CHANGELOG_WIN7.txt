@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.33-win7.1  2026-12-22
+- same as 1.4.33: backend opslog also reads the 2nd VFO while split is off
+
 1.4.32-win7.1  2026-12-22
 - same as 1.4.32: backend "opslog", two-way through OpsLog's Share CAT (TCP 4534),
   or receive only via its N1MM RadioInfo (UDP 12060); RadioInfo mode SSB is LSB

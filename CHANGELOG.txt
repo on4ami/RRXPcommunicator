@@ -1,5 +1,11 @@
 RRXP communicator - change log
 ==============================
+1.4.33  2026-12-22
+- Backend opslog: the 2nd VFO is now also read while split is off (1.4.32 only
+  asked for it with split on, so it stayed empty). It appears once OpsLog has
+  reported a 2nd VFO that differs from the active one: a server that merely
+  repeats the active VFO is not shown as a 2nd VFO.
+
 1.4.32  2026-12-22
 - New backend "opslog" for a station where the logger OpsLog holds the radio
   (Settings > Rig connection > Backend, [rig] backend = opslog, --backend opslog).

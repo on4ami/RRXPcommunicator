@@ -2279,6 +2279,8 @@ class OpsLogCat(RigctldBackend):
         self._down_logged = False
         self._rot = 0
         self._unsupported: set = set()
+        self._b_cmd = ""           # get command proven to return the real 2nd VFO
+        self._b_named = False
 
     def _connect(self):
         # short: this runs in the rig worker, which also reads OpsLog's UDP
@@ -2376,9 +2378,30 @@ class OpsLogCat(RigctldBackend):
             if v:
                 split = v[0] == "1"
                 self._pending.append(("txvfo", opposite_vfo() if split else ACTIVE_VFO))
-                b = self._get("i") if split and not skip_b else None
-                if b and b[0].split(".")[0].isdigit() and int(float(b[0])) > 0:
-                    self._pending.append((opposite_vfo(), int(float(b[0]))))
+                hz_b = None if skip_b else self._hz_of("i") if split else self._vfo_b_simplex()
+                if hz_b:
+                    self._pending.append((opposite_vfo(), hz_b))
+
+    def _hz_of(self, cmd: str) -> Optional[int]:
+        v = self._get(cmd)
+        return int(float(v[0])) or None if v and re.fullmatch(r"\d+(\.\d+)?", v[0]) else None
+
+    def _vfo_b_simplex(self) -> Optional[int]:
+        """2nd VFO while split is off (1.4.33). A server may answer these commands
+        with the active VFO, so an answer only counts after it once differed from
+        the active VFO while that one stood still."""
+        if self._b_cmd:
+            return self._hz_of(self._b_cmd)
+        for cmd in ("f VFOB", "i"):
+            before = self._hz_of("f")
+            hz = self._hz_of(cmd)
+            if before and hz and hz != before and self._hz_of("f") == before:
+                self._b_cmd = cmd
+                if not self._b_named:
+                    self._b_named = True
+                    LOG.info("OpsLog CAT: 2nd VFO read with %s", cmd)
+                return hz
+        return None
 
     def set_freq(self, vfo: str, hz: int):
         cmd = "F" if vfo.upper() == ACTIVE_VFO else "I"

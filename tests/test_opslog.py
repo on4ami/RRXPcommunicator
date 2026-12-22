@@ -177,6 +177,35 @@ class Cases:
             t.join(3)
             fake.close()
 
+    def _simplex_b(self, answer):
+        """(A, B) events seen over some polls with split off."""
+        fake = FakeOpsLog()
+        real = fake.answer
+        fake.answer = lambda a: answer(fake, a) or real(a)
+        rig = self.backend(opslog_cat=f"127.0.0.1:{fake.port}")
+        seen = []
+        try:
+            for step in range(12):
+                if step == 6:
+                    fake.freq = fake.tx_freq = 7030000          # A tuned to the same frequency as B
+                rig.poll(False, False)
+                seen += [hz for vfo, hz in rig.read() if vfo == "B"]
+        finally:
+            rig.close()
+            fake.close()
+        return seen
+
+    def test_second_vfo_without_split(self):
+        # 1.4.32 only asked for the 2nd VFO with split on
+        seen = self._simplex_b(lambda s, a: "7030000\n" if a == ["f", "VFOB"] else None)
+        self.assertEqual(set(seen), {7030000})
+        self.assertGreaterEqual(len(seen), 3)                   # also while A equals B
+        seen = self._simplex_b(lambda s, a: f"{s.freq}\n" if a[0] == "f" else None)      # only "i" is real
+        self.assertEqual(set(seen), {14030000, 7030000})
+
+    def test_active_vfo_repeated_as_second_is_not_shown(self):
+        self.assertEqual(self._simplex_b(lambda s, a: f"{s.freq}\n" if a[0] in "fi" else None), [])
+
     def test_unsupported_commands_do_not_break_the_link(self):
         fake = FakeOpsLog()
         fake.answer = lambda a, real=fake.answer: "RPRT -11\n" if a[0] in "sit" else real(a)
