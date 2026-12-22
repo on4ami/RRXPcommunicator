@@ -478,8 +478,9 @@ def vfo_payload() -> dict:
 
 
 def freq2_payload() -> dict:
+    # SDR mode name like /freq (1.4.33): the raw "data-u" put a KiwiSDR 2nd VFO window in AM
     st = get_state()
-    return {"freq_khz": st.get("freq_b_khz"), "mode": st.get("mode"), "vfo": opposite_vfo()}
+    return {"freq_khz": st.get("freq_b_khz"), "mode": sdr_mode(st.get("mode")), "vfo": opposite_vfo()}
 
 
 def request_opposite_freq(hz: int, source: str) -> Optional[bool]:
