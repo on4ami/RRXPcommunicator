@@ -4,10 +4,10 @@ Huidige versie: **1.4.32** (Windows 7-editie 1.4.32-win7.1). Alle wijzigingen pe
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
 
 ## Nieuw in 1.4.32
-- **OpsLog volgen** (`[rig] backend = opslog`, Settings > Rig connection > Backend): OpsLog houdt de radio vast en de
-  Communicator volgt frequentie, mode, split en TX via UDP 12060. In OpsLog: Connections > Outbound > Add,
-  service type **N1MM RadioInfo (freq + mode)**, bestemming 127.0.0.1, poort 12060. Enkel volgen: afstemmen doe je
-  in OpsLog of op de rig.
+- **Samenwerken met OpsLog** (`[rig] backend = opslog`, Settings > Rig connection > Backend): OpsLog houdt de radio
+  vast, de Communicator leest en zet frequentie, mode en split via OpsLog (tweerichting). In OpsLog: Settings > CAT >
+  Share CAT, protocol **Hamlib NET rigctl**, poort **4534**. Zonder die koppeling kan de Communicator OpsLog enkel
+  volgen via UDP 12060 (outbound **N1MM RadioInfo (freq + mode)**).
 
 ## Nieuw in 1.4.31
 - **Frequenties buiten het IARU-bandplan negeren** (`[rig] iaru_bandplan = off | 1 | 2 | 3 | all`, Settings > Rig connection):

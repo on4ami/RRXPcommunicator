@@ -2108,8 +2108,11 @@ class Api:
         if not self.engine.running():
             # N1MM+ is UDP and deliberately uses SO_REUSEADDR/SO_BROADCAST, so
             # do not test it with the TCP port probe used for RRXP's servers.
+            # OpsLog may share its CAT on 4532: the engine then leaves that port to OpsLog.
+            rig = ini_read_values(self._ini_text()).get("rig", {})
+            opslog = (rig.get("opslog_cat") or "").rpartition(":")[2] if rig.get("backend") == "opslog" else ""
             busy = [f"{n} {p}" for n, p in self._ports().items()
-                    if n != "n1mm" and self._port_busy(p)]
+                    if n != "n1mm" and not (n == "rigctld" and str(p) == opslog) and self._port_busy(p)]
             if busy:
                 return {"ok": False, "msg": "port in use: " + ", ".join(busy) +
                         " - close rrxp_communicator.exe / wsrigctld.exe / rigctld.exe"}
@@ -2264,7 +2267,7 @@ class Api:
             return {"ok": False, "msg": f"engine not reachable: {exc}"}
         if isinstance(data, dict) and data.get("ignored") == "follow_only":
             return {"ok": False, "ignored": True,
-                    "msg": "ignored: following OpsLog - tune in OpsLog or on the rig"}
+                    "msg": "ignored: no CAT link to OpsLog - turn on Share CAT in OpsLog (Settings > CAT)"}
         if isinstance(data, dict) and data.get("ignored") == "outside_bandplan":
             return {"ok": False, "ignored": True,
                     "msg": "ignored: outside the IARU band plan (Settings > Rig connection)"}

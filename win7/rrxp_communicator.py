@@ -28,8 +28,9 @@ Rig backends ([rig] backend = ...)
   hrdip    Ham Radio Deluxe Rig Control built-in IP server (TCP 7809), the
            same link DM-780 and WSJT-X use. HRD keeps the COM port; frequency,
            VFO B and mode (HRD dropdown, e.g. 'Main Mode') are read and written.
-  opslog   Follow the logger OpsLog, which holds the radio itself. Receive only:
-           N1MM RadioInfo XML over UDP (default port 12060).
+  opslog   The logger OpsLog holds the radio itself. Two-way through OpsLog's
+           Share CAT server (TCP 4534); receive only through its N1MM
+           RadioInfo XML (UDP 12060).
 
 All backends feed the same shared state, so the TMate2, the userscripts
 (HTTP 8765), rigctld (TCP 4532), WebSocket rigctl and DX spot stream
@@ -407,8 +408,8 @@ def bandplan_ignores(hz: int, source: str, cur_khz=None) -> bool:
     return True
 
 
-# Name of the program that is master when the backend only receives ("OpsLog",
-# 1.4.32); "" = normal rig connection. Requests to tune are then ignored: the
+# Name of the program that is master while the backend can only receive ("OpsLog"
+# without its CAT link, 1.4.32); "" = normal. Requests to tune are then ignored: the
 # program would not follow, and the pages would show a frequency the rig is not on.
 FOLLOW_ONLY = ""
 _follow_ignoring: set = set()      # sources already named in the log
@@ -419,7 +420,7 @@ def follow_only_ignores(source: str) -> bool:
         return False
     if source not in _follow_ignoring:
         _follow_ignoring.add(source)
-        LOG.info("%s: request ignored - following %s, tune there", source, FOLLOW_ONLY)
+        LOG.info("%s: request ignored - no CAT link to %s, only following it", source, FOLLOW_ONLY)
     return True
 
 
@@ -2278,17 +2279,160 @@ class HrdIpBackend:
             LOG.debug("hrdip: unexpected split reply %r", reply)
 
 
-class OpsLogBackend:
-    """Follow the logger OpsLog (receive only, UDP).
+class OpsLogCat(RigctldBackend):
+    """Client of OpsLog's "Share CAT" server (Hamlib NET rigctl).
 
-    OpsLog holds the radio and sends N1MM's RadioInfo XML at every frequency or
-    mode change (Connections > Outbound > "N1MM RadioInfo (freq + mode)").
-    Nothing is ever sent back: OpsLog and the radio are the master, so requests
-    from pages, DX spots, rigctld programs, TMate2 and RC-28 are ignored.
+    Uses the plain short commands every NET rigctl client sends: a get answers
+    with its values, one per line (or "RPRT -n"), a set with "RPRT n".
+    """
+    REPLY_LINES = {"f": 1, "m": 2, "s": 2, "i": 1, "t": 1}
+    RETRY_S = 5.0
+
+    def __init__(self, addr: str, timeout: float = 1.5):
+        host, _, port = addr.strip().rpartition(":")
+        if not host:                                   # "4534" or "host" only
+            host, port = ("127.0.0.1", port) if port.isdigit() else (port, "4534")
+        self.host = host.strip("[]") or "127.0.0.1"
+        self.port = int(port or 4534)
+        self.timeout = timeout
+        self.vfo_mode = False
+        self.sock: Optional[socket.socket] = None
+        self._buf = b""
+        self._pending: list = []
+        self._proc = None
+        self._next_connect = 0.0
+        self._down_logged = False
+        self._rot = 0
+        self._unsupported: set = set()
+
+    def _connect(self):
+        # short: this runs in the rig worker, which also reads OpsLog's UDP
+        s = socket.create_connection((self.host, self.port), timeout=0.5)
+        s.settimeout(self.timeout)
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock, self._buf = s, b""
+        self._unsupported.clear()
+        self._down_logged = False
+
+    def _drop(self, why: str):
+        if self.sock is not None:
+            self.sock.close()
+        self.sock = None
+        self._next_connect = time.monotonic() + self.RETRY_S
+        if not self._down_logged:
+            self._down_logged = True
+            LOG.warning("OpsLog CAT %s:%d not reachable (%s) - receive only until it answers. In OpsLog: "
+                        "Settings > CAT > Share CAT, protocol Hamlib NET rigctl, sharing port %d",
+                        self.host, self.port, why, self.port)
+
+    def _line(self, deadline: float) -> str:
+        while b"\n" not in self._buf:
+            if time.monotonic() > deadline:
+                raise socket.timeout("no reply")
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("closed by OpsLog")
+            self._buf += chunk
+        line, _, self._buf = self._buf.partition(b"\n")
+        return line.decode("ascii", "ignore").strip()
+
+    def ask(self, text: str) -> tuple[list, int]:
+        """Send one command; return (value lines, RPRT code)."""
+        if self.sock is None:
+            if time.monotonic() < self._next_connect:
+                raise BackendError("no CAT link to OpsLog")
+            try:
+                self._connect()
+            except OSError as exc:
+                self._drop(str(exc))
+                raise BackendError("no CAT link to OpsLog")
+        want = self.REPLY_LINES.get(text[0], 0)
+        try:
+            self._buf = b""
+            self.sock.sendall((text + "\n").encode("ascii"))
+            deadline = time.monotonic() + self.timeout
+            lines: list = []
+            while True:
+                line = self._line(deadline)
+                if line.startswith("RPRT"):
+                    code = int(line.split()[1])
+                    if code == 0 and want:             # belongs to the previous command
+                        continue
+                    return lines, code
+                lines.append(line)
+                if want and len(lines) == want:
+                    return lines, 0
+        except (OSError, ValueError, IndexError) as exc:
+            self._drop(str(exc))
+            raise BackendError(str(exc))
+
+    def _get(self, cmd: str) -> Optional[list]:
+        """Values, or None when OpsLog refuses the command (then not asked again)."""
+        if cmd in self._unsupported:
+            return None
+        lines, rc = self.ask(cmd)
+        if rc != 0:
+            if cmd in "sit":
+                self._unsupported.add(cmd)
+                LOG.info("OpsLog CAT: command %s not supported (RPRT %d)", cmd, rc)
+            return None
+        return lines
+
+    def poll(self, skip_a: bool, skip_b: bool):
+        """Frequency at every poll; mode, split and TX state in turn. Raises BackendError."""
+        self._rot += 1
+        if not skip_a or self.sock is None:
+            v = self._get("f")
+            hz = int(float(v[0])) if v and re.fullmatch(r"\d+(\.\d+)?", v[0]) else 0
+            if hz > 0 and not skip_a:
+                self._pending.append((ACTIVE_VFO, hz))
+        turn = self._rot % 3
+        if turn == 1:
+            v = self._get("m")
+            mode = FROM_HAMLIB.get(v[0].upper()) if v else None
+            if mode:
+                self._pending.append(("mode", mode))
+        elif turn == 2:
+            v = self._get("t")
+            if v:
+                set_state(tx=v[0] not in ("", "0"))
+        else:
+            v = self._get("s")
+            if v:
+                split = v[0] == "1"
+                self._pending.append(("txvfo", opposite_vfo() if split else ACTIVE_VFO))
+                b = self._get("i") if split and not skip_b else None
+                if b and b[0].split(".")[0].isdigit() and int(float(b[0])) > 0:
+                    self._pending.append((opposite_vfo(), int(float(b[0]))))
+
+    def set_freq(self, vfo: str, hz: int):
+        cmd = "F" if vfo.upper() == ACTIVE_VFO else "I"
+        _, rc = self.ask(f"{cmd} {max(0, int(hz))}")
+        if rc != 0:
+            LOG.warning("OpsLog CAT: set VFO %s %d Hz refused (RPRT %d)", vfo, hz, rc)
+
+    def set_mode(self, mode: str) -> bool:
+        hm = TO_HAMLIB.get(mode.lower())
+        if hm is None:
+            return False
+        _, rc = self.ask(f"M {hm} 0")                  # 0 = rig default width
+        if rc != 0:
+            LOG.warning("OpsLog CAT: mode %s refused (RPRT %d)", hm, rc)
+        return rc == 0
+
+
+class OpsLogBackend:
+    """Work with the logger OpsLog, which holds the radio itself.
+
+    Two links; one is enough to follow OpsLog:
+      opslog_cat   TCP to OpsLog's "Share CAT" server (Hamlib NET rigctl):
+                   two-way, frequency / mode / split / TX are read and written.
+      opslog_port  UDP, OpsLog's outbound "N1MM RadioInfo (freq + mode)":
+                   receive only, used while the CAT link is not there.
+    Without the CAT link, requests to tune are ignored (FOLLOW_ONLY).
     """
     name = "opslog"
-    mode_writable = False
-    follow_only = "OpsLog"         # rig_worker / main: no rig writes, start without data
+    follow_only = "OpsLog"         # rig_worker / main: start without data
 
     def __init__(self, sec):
         self.host = (sec.get("opslog_host", "127.0.0.1") or "").strip() or "127.0.0.1"
@@ -2296,6 +2440,10 @@ class OpsLogBackend:
         allowed = (sec.get("opslog_senders", "127.0.0.1") or "").replace(",", " ")
         self.allowed_senders = set(allowed.split())       # empty = any sender
         self.sock: Optional[socket.socket] = None
+        cat = (sec.get("opslog_cat", "127.0.0.1:4534") or "").strip()
+        self.cat = None if cat.lower() in ("", "off", "no") else OpsLogCat(cat)
+        self.mode_writable = self.cat is not None
+        self._linked = False
         self._last: Optional[dict] = None                 # last freq / tx freq / mode
         self._pending: list = []
         self._warned: set = set()
@@ -2311,7 +2459,7 @@ class OpsLogBackend:
             raise BackendError(f"cannot open UDP {self.host}:{self.port} for OpsLog ({exc})")
         self.sock = sock
         self.port = int(sock.getsockname()[1])
-        service_state("opslog", "OpsLog RadioInfo UDP", f"{self.port}, waiting for OpsLog", False)
+        self._show_state()
         LOG.info("OpsLog RadioInfo UDP on %s:%d (senders %s)", self.host, self.port,
                  ", ".join(sorted(self.allowed_senders)) or "ANY")
 
@@ -2319,6 +2467,28 @@ class OpsLogBackend:
         if self.sock is not None:
             self.sock.close()
             self.sock = None
+        if self.cat is not None:
+            self.cat.close()
+
+    def _show_state(self):
+        if self._linked:
+            service_state("opslog", "OpsLog", f"CAT {self.cat.port}, two-way", True)
+        elif self._last is not None:
+            service_state("opslog", "OpsLog", f"UDP {self.port}, receive only", True)
+        else:
+            service_state("opslog", "OpsLog", "waiting for OpsLog", False)
+
+    def _set_linked(self, up: bool):
+        """CAT link up: requests to tune go to OpsLog. Down: they are ignored."""
+        global FOLLOW_ONLY
+        if up == self._linked:
+            return
+        self._linked = up
+        FOLLOW_ONLY = "" if up else self.follow_only
+        _follow_ignoring.clear()
+        if up:
+            LOG.info("OpsLog CAT connected to %s:%d - two-way", self.cat.host, self.cat.port)
+        self._show_state()
 
     def _warn_once(self, key: str, text: str, *args):
         if key not in self._warned:
@@ -2351,10 +2521,10 @@ class OpsLogBackend:
             LOG.log(logging.INFO if first else logging.DEBUG, "OpsLog: %.3f kHz, mode %s%s", hz / 1000.0,
                     (info["mode"] or info["mode_raw"] or "?").upper(),
                     f", split TX {tx_hz / 1000.0:.3f} kHz" if abs(tx_hz - hz) > 10 else "")
-        if first:
-            service_state("opslog", "OpsLog RadioInfo UDP", self.port, True)
         self._last = new
-        if info["is_transmitting"] is not None:
+        if first:
+            self._show_state()
+        if info["is_transmitting"] is not None and (not self._linked or "t" in self.cat._unsupported):
             set_state(tx=info["is_transmitting"])
         return True
 
@@ -2367,6 +2537,15 @@ class OpsLogBackend:
             except ConnectionResetError:                  # Windows: ICMP port unreachable
                 continue
             self.handle_packet(data, peer[0])
+        if self.cat is not None:
+            try:
+                self.cat.poll(skip_a, skip_b)
+                self._set_linked(True)
+            except BackendError:
+                self._set_linked(False)
+            self._pending = self.cat.read()
+            if self._linked:
+                return
         if self._last is None:
             return
         # OpsLog only sends on a change: repeat the last state, so a VFO A/B swap
@@ -2384,10 +2563,11 @@ class OpsLogBackend:
         return out
 
     def set_freq(self, vfo: str, hz: int):
-        LOG.debug("opslog: set VFO %s %d Hz ignored (receive only)", vfo, hz)
+        if self._linked:
+            self.cat.set_freq(vfo, hz)
 
     def set_mode(self, mode: str) -> bool:
-        return False
+        return self._linked and self.cat.set_mode(mode)
 
 
 def make_backend(cfg: configparser.ConfigParser):
@@ -2452,7 +2632,7 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
         st0 = get_state()
         if not got:
             LOG.info("[startup] %s OK: waiting for the first frequency from %s "
-                     "(sent when you change frequency or mode there)", rig.name, follow_only)
+                     "(CAT link, or a frequency change there)", rig.name, follow_only)
         else:
             LOG.info("[startup] %s OK: %.3f kHz, mode %s, VFO %s %s", rig.name,
                      st0["freq_khz"], (st0.get("mode") or "?").upper(), opposite_vfo(),
@@ -4267,6 +4447,8 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
 
 def avoid_rigctld_loop(cfg: configparser.ConfigParser, rig) -> None:
     """Never let the rigctld backend connect to our own rigctld server."""
+    if isinstance(rig, OpsLogBackend):
+        rig = rig.cat                  # OpsLog may share CAT on 4532, its default
     if not isinstance(rig, RigctldBackend):
         return
     if not cfg.getboolean("rigctld", "enabled", fallback=True):
@@ -4276,6 +4458,10 @@ def avoid_rigctld_loop(cfg: configparser.ConfigParser, rig) -> None:
     local = {"127.0.0.1", "localhost", "0.0.0.0", "::1", own_host}
     if rig.port == own_port and rig.host in local:
         cfg["rigctld"]["enabled"] = "no"
+        if isinstance(rig, OpsLogCat):
+            LOG.warning("OpsLog shares CAT on %s:%d - own rigctld server disabled; connect "
+                        "WSJT-X to OpsLog, or give OpsLog another sharing port (4534)", rig.host, rig.port)
+            return
         LOG.warning("rigctld backend uses %s:%d, the same port as RRXP communicator's "
                     "own rigctld server - own server disabled. To keep both, run "
                     "Hamlib rigctld on another port (e.g. -t 4533).", rig.host, rig.port)
@@ -4335,6 +4521,8 @@ CLI_OPTIONS = [
      dict(choices=["hrd", "hrdip", "kenwood", "yaesu", "icom", "icomtcp", "omnirig", "rigctld",
                    "opslog"],
           help="rig connection type")),
+    ("--opslog-cat", "rig", "opslog_cat",
+     dict(help="backend opslog: HOST:PORT of OpsLog's Share CAT (default 127.0.0.1:4534), off = receive only")),
     ("--opslog-host", "rig", "opslog_host",
      dict(help="backend opslog: UDP bind address (default 127.0.0.1)")),
     ("--opslog-port", "rig", "opslog_port",
@@ -4562,6 +4750,11 @@ def main() -> int:
         ACTIVE_VFO = "A"
     MODE_WRITABLE = bool(rig.mode_writable)
     FOLLOW_ONLY = getattr(rig, "follow_only", "")
+    if isinstance(rig, OpsLogBackend) and rig.cat is not None:
+        rot_port = cfg.getint("rotator", "rotctld_port", fallback=4533)
+        if rig.cat.port == rot_port and rig.cat.host in ("127.0.0.1", "localhost", "::1"):
+            LOG.error("[rig] opslog_cat uses port %d, which is RRXP communicator's own rotator port - "
+                      "choose another sharing port in OpsLog, e.g. 4534", rot_port)
     if (FOLLOW_ONLY and cfg.getboolean("n1mm", "enabled", fallback=False)
             and cfg.getint("n1mm", "port", fallback=12060) == rig.port):
         cfg["n1mm"]["enabled"] = "no"

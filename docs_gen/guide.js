@@ -125,7 +125,7 @@ c.push(...L.table(["Backend", "Use when", "Key settings"], [
   ["hrdip", "HRD Rig Control is running", "`hrdip_addr`, mode dropdown, VFO B, split button"],
   ["hrd", "HRD virtual Kenwood COM", "COM port, 57600, 2 stop bits; mode read-only"],
   ["rigctld", "External Hamlib controls the rig", "Use 4533, not RRXP server 4532"],
-  ["opslog", "The logger OpsLog controls the rig (receive only)", "OpsLog outbound N1MM RadioInfo to 127.0.0.1:12060; `opslog_port`"],
+  ["opslog", "The logger OpsLog holds the rig", "OpsLog Share CAT, Hamlib NET rigctl on port 4534; `opslog_cat`"],
   ["kenwood / yaesu / icom", "Direct USB/serial CAT", "COM port, baud, stop bits; CI-V address for Icom"],
   ["icomtcp", "IC-7300 MK2 or compatible Icom LAN control", "Host/port/user/password, CI-V address/controller"],
 ], [1700, 3500, 3826]));

@@ -1,10 +1,11 @@
-"""[rig] backend = opslog (1.4.32): follow OpsLog's outbound "N1MM RadioInfo", never tune the rig."""
+"""[rig] backend = opslog (1.4.32): two-way through OpsLog's Share CAT, receive only via N1MM RadioInfo."""
 from __future__ import annotations
 
 import configparser
 import importlib.util
 import json
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -40,6 +41,53 @@ def packet(freq=1402550, tx=None, mode="CW", extra="") -> bytes:
             f"<ActiveRadioNr>1</ActiveRadioNr>{extra}</RadioInfo>").encode()
 
 
+class FakeOpsLog:
+    """Share CAT server: plain NET rigctl, as Hamlib's own rigctld answers it."""
+
+    def __init__(self, port=0):
+        self.freq, self.mode, self.split, self.tx_freq, self.ptt, self.got = 14025500, "CW", 0, 14030000, 0, []
+        fake, self.socks = self, []
+
+        class H(socketserver.StreamRequestHandler):
+            def handle(self):
+                fake.socks.append(self.connection)
+                try:
+                    for raw in self.rfile:
+                        self.wfile.write(fake.answer(raw.decode().split()).encode())
+                except OSError:
+                    pass
+
+        class S(socketserver.ThreadingTCPServer):
+            allow_reuse_address = daemon_threads = True
+
+        self.srv = S(("127.0.0.1", port), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, args=(0.02,), daemon=True).start()
+
+    def answer(self, a):
+        c = a[0]
+        if c in "FMI":
+            self.got.append(a)
+            if c == "F":
+                self.freq = int(float(a[1]))
+            elif c == "I":
+                self.tx_freq = int(float(a[1]))
+            else:
+                self.mode = a[1]
+            return "RPRT 0\n"
+        return {"f": f"{self.freq}\n", "m": f"{self.mode}\n2400\n", "t": f"{self.ptt}\n",
+                "s": f"{self.split}\nVFOB\n", "i": f"{self.tx_freq}\n"}.get(c, "RPRT -11\n")
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        for s in self.socks:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
 class Cases:
     def setUp(self):
         r = self.r = self.mod
@@ -56,7 +104,7 @@ class Cases:
 
     def backend(self, **kw):
         cfg = configparser.ConfigParser()
-        cfg.read_dict({"rig": {"backend": "opslog", "opslog_port": "0", **kw}})
+        cfg.read_dict({"rig": {"backend": "opslog", "opslog_port": "0", "opslog_cat": "off", **kw}})
         return self.r.make_backend(cfg)[0]
 
     def wait(self, check, what):
@@ -93,7 +141,67 @@ class Cases:
             t.join(3)
             s.close()
 
-    def test_nothing_tunes_the_rig(self):
+    def test_two_way_link(self):
+        r, fake = self.r, FakeOpsLog()
+        rig = self.backend(opslog_cat=f"127.0.0.1:{fake.port}")
+        rig.cat.RETRY_S = 0.1
+        stop, ready, result = threading.Event(), threading.Event(), {}
+        t = threading.Thread(target=r.rig_worker, args=(rig, stop, ready, result, 0.1, 0.02), daemon=True)
+        t.start()
+        try:
+            self.assertTrue(ready.wait(5))
+            state = r.get_state
+            self.wait(lambda: state()["freq_khz"] == 14025.5 and state()["mode"] == "cw", "OpsLog -> RRXP")
+            self.assertEqual(r.FOLLOW_ONLY, "")
+            r.MODE_WRITABLE = rig.mode_writable
+            self.assertTrue(r.request_active_freq(7074000, "ws-cat-1"))         # RRXP -> OpsLog
+            self.assertTrue(r.request_mode("data-u", "ws-cat-1"))
+            self.wait(lambda: fake.freq == 7074000 and fake.mode == "PKTUSB", "RRXP -> OpsLog")
+            time.sleep(0.3)
+            self.assertEqual((state()["freq_khz"], state()["mode"]), (7074.0, "data-u"))
+            self.assertEqual(len([g for g in fake.got if g[0] == "F"]), 1)      # no echo loop
+            fake.freq, fake.mode, fake.ptt = 3573000, "LSB", 1                  # operator turns the dial
+            self.wait(lambda: state()["freq_khz"] == 3573.0 and state()["mode"] == "lsb" and state()["tx"], "dial")
+            fake.split, fake.tx_freq = 1, 3790000
+            self.wait(lambda: r.TX_VFO_RIG == "B" and state()["freq_b_khz"] == 3790.0, "split")
+            self.assertTrue(r.request_opposite_freq(3795000, "http2"))
+            self.wait(lambda: fake.tx_freq == 3795000, "2nd VFO")
+            port = fake.port
+            fake.close()                                                        # OpsLog closed
+            self.wait(lambda: r.FOLLOW_ONLY == "OpsLog", "link down")
+            self.assertIsNone(r.request_active_freq(7030000, "http"))
+            fake = FakeOpsLog(port)                                             # and started again
+            self.wait(lambda: r.FOLLOW_ONLY == "" and state()["freq_khz"] == 14025.5, "link back")
+        finally:
+            stop.set()
+            t.join(3)
+            fake.close()
+
+    def test_unsupported_commands_do_not_break_the_link(self):
+        fake = FakeOpsLog()
+        fake.answer = lambda a, real=fake.answer: "RPRT -11\n" if a[0] in "sit" else real(a)
+        rig = self.backend(opslog_cat=f"127.0.0.1:{fake.port}")
+        try:
+            seen = []
+            for _ in range(7):
+                rig.poll(False, False)
+                seen += rig.read()
+            self.assertIn(("A", 14025500), seen)
+            self.assertIn(("mode", "cw"), seen)
+            self.assertEqual(rig.cat._unsupported, {"s", "t"})
+        finally:
+            rig.close()
+            fake.close()
+
+    def test_opslog_on_4532_switches_own_rigctld_off(self):
+        cfg = configparser.ConfigParser()
+        cfg.read_dict({"rigctld": {"enabled": "yes", "port": "4532"}})
+        self.r.avoid_rigctld_loop(cfg, self.backend(opslog_cat="127.0.0.1:4534"))
+        self.assertTrue(cfg.getboolean("rigctld", "enabled"))
+        self.r.avoid_rigctld_loop(cfg, self.backend(opslog_cat="4532"))
+        self.assertFalse(cfg.getboolean("rigctld", "enabled"))
+
+    def test_without_cat_link_nothing_tunes_the_rig(self):
         r = self.r
         r.set_state(freq_khz=14025.5, freq_b_khz=14030.0, mode="cw")
         rig = r.Rigctl(False, "rigctld")

@@ -2,18 +2,17 @@
 
 Release date: 2026-12-22
 
-## Follow OpsLog
+## OpsLog, two-way
 
-- New backend `opslog` (Settings > **Rig connection** > Backend, `[rig] backend = opslog`, `--backend opslog`).
-  OpsLog holds the radio; the communicator follows its frequency, mode, split and transmit state, so the SDR and
-  RRXP pages follow too. No COM port or OmniRig is needed on the communicator side.
-- In OpsLog: Connections > Outbound > Add, service type **N1MM RadioInfo (freq + mode)**, destination IP
-  `127.0.0.1`, port `12060`.
-- OpsLog only sends when something changes: change the frequency once after the engine starts. Until then the
-  Dashboard shows "waiting for OpsLog".
-- Receive only: requests to tune from pages, DX spots, the Dashboard, rigctld programs, TMate2 and RC-28 are ignored.
-- OpsLog on another PC: `opslog_host = 0.0.0.0` and its IP address in `opslog_senders`.
-- The N1MM+ receiver is switched off while it uses the same port.
+- New backend `opslog` (Settings > **Rig connection** > Backend, `[rig] backend = opslog`, `--backend opslog`) for a
+  station where OpsLog holds the radio. The communicator reads and sets frequency, mode and split through OpsLog, so
+  RRXP and SDR pages, DX spots, the Dashboard, TMate2 and RC-28 work as usual. No COM port or OmniRig is needed.
+- In OpsLog: Settings > CAT > **Share CAT**, protocol **Hamlib NET rigctl**, sharing port **4534** (4532 and 4533 are
+  used by the communicator itself). `[rig] opslog_cat = 127.0.0.1:4534`.
+- OpsLog may start later than the engine; the link comes up by itself.
+- Optional, receive only: OpsLog's outbound connection **N1MM RadioInfo (freq + mode)** to 127.0.0.1:12060. It is used
+  while there is no CAT link; requests to tune are then ignored.
+- The N1MM+ receiver is switched off while it uses the same UDP port.
 
 ## Fixed
 

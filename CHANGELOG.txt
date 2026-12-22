@@ -1,14 +1,14 @@
 RRXP communicator - change log
 ==============================
 1.4.32  2026-12-22
-- New backend "opslog": follow the logger OpsLog, which holds the radio itself
+- New backend "opslog" for a station where the logger OpsLog holds the radio
   (Settings > Rig connection > Backend, [rig] backend = opslog, --backend opslog).
-  Frequency, mode, split and transmit state come from OpsLog's outbound
-  connection "N1MM RadioInfo (freq + mode)" on UDP 12060 ([rig] opslog_port,
-  opslog_host, opslog_senders). Receive only: requests to tune from pages, DX
-  spots, rigctld programs, TMate2 and RC-28 are ignored and the log says so.
-  The engine starts without data and waits for the first packet; the N1MM+
-  receiver is switched off when it uses the same port.
+  Two-way: frequency, mode and split are read and set through OpsLog's Share CAT
+  server (Hamlib NET rigctl), [rig] opslog_cat = 127.0.0.1:4534. While that link
+  is not there it can follow OpsLog's outbound "N1MM RadioInfo (freq + mode)" on
+  UDP 12060 (opslog_port, opslog_host, opslog_senders); requests to tune are then
+  ignored and the log says so. The engine starts before OpsLog and connects by
+  itself; the N1MM+ receiver is switched off when it uses the same port.
 - RadioInfo with mode SSB (no sideband) is LSB below 10 MHz, except on 60 m;
   it was always USB. Also applies to the N1MM+ receiver.
 

@@ -24,6 +24,7 @@ PORTS (all 127.0.0.1 by default - no firewall rule needed)
   4532  rigctld server (WSJT-X, fldigi ...)
   12060 N1MM+ RadioInfo XML via UDP (optional; localhost by default)
   12060 also OpsLog RadioInfo via UDP (backend = opslog)
+  4534  outgoing to OpsLog Share CAT (backend = opslog)
   7809  outgoing to Ham Radio Deluxe (backend = hrdip)
   7373  outgoing to the DX cluster
 
@@ -64,7 +65,7 @@ INSTALL ON A TARGET PC (no Python needed)
 
 INI (rrxp_communicator.ini in the install folder)
   [rig]        backend = omnirig | hrdip | hrd | kenwood | yaesu | icom | icomtcp | rigctld |
-                         opslog (follow the logger OpsLog, receive only)
+                         opslog (through the logger OpsLog)
                iaru_bandplan = off | 1 | 2 | 3 | all: ignore requests to tune the rig
                outside the amateur bands of that IARU region, all = the three regions (default off)
                iaru_margin_khz = 50: kHz still allowed outside the band edges
