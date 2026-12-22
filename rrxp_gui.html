@@ -626,6 +626,7 @@ const F=[
   ['accept_client_mode','SDR pages may change mode (RRXP pages always can)','yn'],
   ['iaru_bandplan','Ignore frequencies outside the IARU band plan','sel',['off','1','2','3','all'],'1 / 2 / 3 = your IARU region (1 = Europe, Africa, Middle East; 2 = Americas; 3 = Asia, Pacific); all = the bands of the three regions together, e.g. 40 m 7000-7300 and 80 m 3500-4000 kHz: SDR / RRXP pages, DX spots, WSJT-X, N1MM+ and loggers cannot tune the rig outside the amateur bands. The dials of the rig, TMate2 and RC-28 are not limited.'],
   ['iaru_margin_khz','Allowed outside the band edges (kHz)','num',null,'default 50: with region 1, 40 m is 6950-7250 kHz; 0 = exact band limits'],
+  ['sdr_hold_on_tx','Hold the SDR frequency while the rig transmits','yn',null,'for FT8 programs that move the rig during TX (WSJT-X split Fake It): SDR and RRXP pages stay on the receive frequency. In DATA modes they follow the rig dial 1.5 s later. Not with the HRD backends.'],
   ['write_hold','Write hold (s)','num',null,'increase when the frequency jumps back'],
  ]},
  {t:'TMate2',s:'tmate2',f:[

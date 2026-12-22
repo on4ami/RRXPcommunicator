@@ -23,6 +23,12 @@ def read_value(section, reply):
 
 
 class RigFileTests(unittest.TestCase):
+    def test_tx_answers(self):
+        for path in sorted(RIG_DIR.glob("*.ini")):
+            with self.subTest(file=path.name):
+                flags = [v for k, v in load(path)["STATUS6"].items() if k.startswith("flag")]
+                self.assertEqual(sorted(flags), ["(..0.)|pmRX", "(..1.)|pmTX", "(..2.)|pmTX"])
+
     def test_vfo_answers(self):
         files = sorted(RIG_DIR.glob("*.ini"))
         self.assertTrue(files)

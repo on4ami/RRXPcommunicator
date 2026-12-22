@@ -199,12 +199,19 @@ def step_label(hz: int) -> str:
     return f"STEP {val}"
 
 
-def set_state(freq_khz=None, mode=None, tx=None, freq_b_khz=None):
+def set_state(freq_khz=None, mode=None, tx=None, freq_b_khz=None, operator=False):
+    """operator: tuned on a page or dial, not reported by the rig (see SdrView)."""
     with _state_lock:
+        if isinstance(tx, bool) and SDR_HOLD_TX:
+            _sdr_view.note_tx(tx)
         if isinstance(freq_khz, (int, float)) and freq_khz > 0:
             _state["freq_khz"] = round(freq_khz, 3)
+            if SDR_HOLD_TX:
+                _sdr_view.note("freq_khz", _state["freq_khz"], operator)
         if isinstance(freq_b_khz, (int, float)) and freq_b_khz > 0:
             _state["freq_b_khz"] = round(freq_b_khz, 3)
+            if SDR_HOLD_TX:
+                _sdr_view.note("freq_b_khz", _state["freq_b_khz"], operator)
         if isinstance(mode, str):
             _state["mode"] = mode.lower()
         if isinstance(tx, bool):
@@ -215,6 +222,98 @@ def set_state(freq_khz=None, mode=None, tx=None, freq_b_khz=None):
 def get_state() -> dict:
     with _state_lock:
         return dict(_state)
+
+
+# --------------------------------------------------------------------------- #
+# Frequency for the SDR receivers (1.4.34): [rig] sdr_hold_on_tx = yes | no
+# FT8 programs (WSJT-X split "Fake It") move the rig just before PTT and back just
+# after it. When on, SDR and RRXP pages keep the receive frequency meanwhile. The
+# rig, the Dashboard, TMate2 and programs on the rigctld port keep the real one.
+# --------------------------------------------------------------------------- #
+SDR_HOLD_TX = False
+SDR_TX_PRE_S = 1.5       # the move comes before the TX report (OmniRig polls every 0.5-0.75 s)
+SDR_TX_POST_S = 2.5      # wait at most this long after TX for the rig to move back
+SDR_TX_STALE_S = 20.0    # no TX report for this long = not transmitting (lost link)
+SDR_DELAY_MODES = ("data-u", "data-l")   # only here a change of the rig waits SDR_TX_PRE_S
+SDR_RIG_SOURCES = ("rigctl", "n1mm")     # may pass on the move itself: treated like the rig
+_sdr_clock = time.monotonic
+
+
+class SdrView:
+    """What the SDR pages see of freq_khz / freq_b_khz. Call with _state_lock held."""
+
+    def __init__(self):
+        self.hist: dict = {"freq_khz": [], "freq_b_khz": []}     # [(time, kHz)], newest last
+        self.frozen: dict = {}
+        self.tx, self.tx_ts, self.tx_end = False, None, 0.0
+
+    def _asof(self, key: str, t: float):
+        h = self.hist[key]
+        return next((khz for ts, khz in reversed(h) if ts <= t), h[0][1] if h else None)
+
+    def _update(self, now: float) -> None:
+        if self.tx and now - self.tx_ts > SDR_TX_STALE_S:
+            self.tx, self.tx_end = False, self.tx_ts
+        if self.tx:
+            return
+        for key, khz in list(self.frozen.items()):
+            h = self.hist[key]
+            if now - self.tx_end >= SDR_TX_POST_S or abs(h[-1][1] - khz) < 0.0005:
+                del self.frozen[key]
+                del h[:-1]
+
+    def note(self, key: str, khz: float, operator: bool) -> None:
+        now, h = _sdr_clock(), self.hist[key]
+        self._update(now)
+        if operator:                         # tuned on a page or dial: show it at once
+            h[:] = [(now, khz)]
+            if key in self.frozen:
+                self.frozen[key] = khz
+        elif not h or abs(h[-1][1] - khz) >= 0.0005:
+            h.append((now, khz))
+            while len(h) > 1 and h[1][0] <= now - SDR_TX_PRE_S:
+                h.pop(0)
+
+    def note_tx(self, on: bool) -> None:
+        now = _sdr_clock()
+        self._update(now)
+        if on and not self.tx:
+            for key, h in self.hist.items():
+                if h and key not in self.frozen:
+                    self.frozen[key] = self._asof(key, now - SDR_TX_PRE_S)
+        elif self.tx and not on:
+            self.tx_end = now
+        self.tx, self.tx_ts = on, now
+
+    def value(self, key: str, mode):
+        now = _sdr_clock()
+        self._update(now)
+        if key in self.frozen:
+            return self.frozen[key]
+        return self._asof(key, now - (SDR_TX_PRE_S if mode in SDR_DELAY_MODES else 0.0))
+
+
+_sdr_view = SdrView()
+
+
+def sdr_state() -> dict:
+    """get_state() as the SDR and RRXP pages see it (sdr_hold_on_tx)."""
+    with _state_lock:
+        st = dict(_state)
+        if SDR_HOLD_TX:
+            for key in ("freq_khz", "freq_b_khz"):
+                khz = _sdr_view.value(key, st["mode"])
+                if khz is not None:
+                    st[key] = khz
+        return st
+
+
+def is_sdr_echo(hz: int, source: str, key: str) -> bool:
+    """A page repeats the held frequency while the rig is elsewhere: must not move the rig."""
+    if not SDR_HOLD_TX or not source.startswith(("http", "ws-cat")):
+        return False
+    shown, real = sdr_state().get(key), get_state().get(key)
+    return shown is not None and shown != real and abs(hz / 1000.0 - shown) <= 0.010
 
 
 def browser_event(evt_type: str, **kw):
@@ -416,8 +515,10 @@ def request_active_freq(hz: int, source: str) -> Optional[bool]:
         return None
     if cur is not None and abs(hz / 1000.0 - cur) <= 0.010:   # <=10 Hz: echo
         return False
+    if is_sdr_echo(hz, source, "freq_khz"):
+        return False
     prev_hz = int(round(cur * 1000)) if cur else None
-    set_state(freq_khz=hz / 1000.0)
+    set_state(freq_khz=hz / 1000.0, operator=source not in SDR_RIG_SOURCES)
     _commands.put({"action": "active_freq", "hz": int(hz), "prev_hz": prev_hz})
     LOG.debug("%s -> set %s %d Hz", source, ACTIVE_VFO, hz)
     return True
@@ -454,7 +555,7 @@ def vfo_payload() -> dict:
 
 def freq2_payload() -> dict:
     # SDR mode name like /freq (1.4.33): the raw "data-u" put a KiwiSDR 2nd VFO window in AM
-    st = get_state()
+    st = sdr_state()
     return {"freq_khz": st.get("freq_b_khz"), "mode": sdr_mode(st.get("mode")), "vfo": opposite_vfo()}
 
 
@@ -471,7 +572,9 @@ def request_opposite_freq(hz: int, source: str) -> Optional[bool]:
         return None
     if cur is not None and abs(hz / 1000.0 - cur) <= 0.010:
         return False
-    set_state(freq_b_khz=hz / 1000.0)
+    if is_sdr_echo(hz, source, "freq_b_khz"):
+        return False
+    set_state(freq_b_khz=hz / 1000.0, operator=source not in SDR_RIG_SOURCES)
     _commands.put({"action": "opp_freq", "hz": int(hz)})
     LOG.debug("%s -> set %s %d Hz", source, opposite_vfo(), hz)
     return True
@@ -915,6 +1018,8 @@ class KenwoodBackend(SerialBackend):
     def poll(self, skip_a: bool, skip_b: bool):
         cmd = self._rotation[self._rot % len(self._rotation)]
         self._rot += 1
+        if SDR_HOLD_TX and self.dialect != "hrd":
+            self._cmd("IF")
         if (cmd == "FA" and skip_a) or (cmd == "FB" and skip_b):
             return
         self._cmd(cmd)
@@ -941,6 +1046,9 @@ class KenwoodBackend(SerialBackend):
                 name = self.MD_TO_MODE.get(int(s[2]))
                 if name:
                     out.append(("mode", name))
+                continue
+            if s.startswith("IF") and len(s) == 37 and s[28] in "01" and self.dialect != "hrd":
+                out.append(("tx", s[28] == "1"))       # IF; P8: 0 = RX, 1 = TX
                 continue
             if s.startswith("IF") and "+" in s and self.dialect == "hrd":
                 # HRD: IF00107011123+000000<MODE>00000
@@ -992,6 +1100,8 @@ class YaesuBackend(SerialBackend):
     def poll(self, skip_a: bool, skip_b: bool):
         cmd = self._rotation[self._rot % len(self._rotation)]
         self._rot += 1
+        if SDR_HOLD_TX:
+            self._cmd("TX")
         if (cmd == "FA" and skip_a) or (cmd == "FB" and skip_b):
             return
         self._cmd(cmd)
@@ -1011,6 +1121,9 @@ class YaesuBackend(SerialBackend):
                 if not self._fixed_digits:
                     self.freq_digits = len(m.group(2))
                 out.append((m.group(1), int(m.group(2))))
+                continue
+            if len(s) == 3 and s[:2] == "TX" and s[2] in "012":
+                out.append(("tx", s[2] != "0"))        # 1 = CAT TX, 2 = PTT / rig TX
                 continue
             if s.startswith("MD") and len(s) >= 4:
                 name = self.CODE_TO_MODE.get(s[3].upper())
@@ -1074,6 +1187,8 @@ class IcomBackend(SerialBackend):
     def poll(self, skip_a: bool, skip_b: bool):
         cmd = self._rotation[self._rot % len(self._rotation)]
         self._rot += 1
+        if SDR_HOLD_TX:
+            self._frame(b"\x1C\x00")
         if cmd == "f" and not skip_a:
             self._frame(b"\x03")
         elif cmd == "m":
@@ -1106,6 +1221,8 @@ class IcomBackend(SerialBackend):
             elif cmd == 0x25 and len(data) >= 6:
                 out.append(("A" if data[0] == 0 else "B",
                             self._from_bcd_le(data[1:6])))
+            elif cmd == 0x1C and len(data) >= 2 and data[0] == 0:
+                out.append(("tx", data[1] != 0))
             elif cmd in (0x01, 0x04) and len(data) >= 1:
                 name = self.CIV_TO_MODE.get(data[0])
                 if name:
@@ -1174,6 +1291,8 @@ class IcomTcpBackend:
         if self.radio is None:
             raise BackendError("icomtcp is not connected")
         self.radio.keepalive_if_due(self.heartbeat)
+        if SDR_HOLD_TX:
+            self.radio.send_civ_command(b"\x1C", b"\x00")
         cmd = self._rotation[self._rot % len(self._rotation)]
         self._rot += 1
         if cmd == "f" and not skip_a:
@@ -1199,6 +1318,8 @@ class IcomTcpBackend:
             elif cmd == 0x25 and len(data) >= 6:
                 out.append(("A" if data[0] == 0 else "B",
                             IcomBackend._from_bcd_le(data[1:6])))
+            elif cmd == 0x1C and len(data) >= 2 and data[0] == 0:
+                out.append(("tx", data[1] != 0))
             elif cmd in (0x01, 0x04) and data:
                 name = self.CIV_TO_MODE.get(data[0])
                 if name:
@@ -1470,6 +1591,7 @@ class OmniRigBackend:
                 0x00800000: "CW_U", 0x01000000: "CW_L", 0x02000000: "SSB_U",
                 0x04000000: "SSB_L", 0x08000000: "DIG_U", 0x10000000: "DIG_L",
                 0x20000000: "AM", 0x40000000: "FM"}
+    PM_RX, PM_TX = 0x200000, 0x400000
     RAW_PROPS = ("FreqA", "FreqB", "Freq", "Mode", "Split", "Vfo", "Tx")
 
     def _pm_name(self, v: int) -> str:
@@ -1513,6 +1635,8 @@ class OmniRigBackend:
             return
         raw = {n: self._prop(n) for n in self.RAW_PROPS}
         self._debug_raw(raw)
+        if SDR_HOLD_TX and raw["Tx"] in (self.PM_RX, self.PM_TX):
+            self._pending.append(("tx", raw["Tx"] == self.PM_TX))
         if not skip_a:
             hz = (raw["FreqA"] if ACTIVE_VFO == "A" else raw["FreqB"]) or raw["Freq"]
             if hz > 0:
@@ -1652,6 +1776,7 @@ class RigctldBackend:
         self._rotation = ["f", "m", "f", "b"]
         self._rot = 0
         self._b_ok = True
+        self._ptt_ok = True
         self._next_connect = 0.0
         self._down_logged = False
 
@@ -1787,6 +1912,12 @@ class RigctldBackend:
         cmd = self._rotation[self._rot % len(self._rotation)]
         self._rot += 1
         try:
+            if SDR_HOLD_TX and self._ptt_ok:
+                f, rc = self._cmd("t" + self._vfo(ACTIVE_VFO))
+                if rc == 0 and f.get("PTT", "").isdigit():
+                    self._pending.append(("tx", f["PTT"] != "0"))
+                elif rc != 0:
+                    self._ptt_ok = False
             if cmd == "f" and not skip_a:
                 f, rc = self._cmd("f" + self._vfo(ACTIVE_VFO))
                 hz = self._hz(f, "Frequency")
@@ -2363,6 +2494,10 @@ class OpsLogCat(RigctldBackend):
             if hz > 0 and not skip_a:
                 self._pending.append((ACTIVE_VFO, hz))
         turn = self._rot % 3
+        if SDR_HOLD_TX and turn != 2:
+            v = self._get("t")
+            if v:
+                set_state(tx=v[0] not in ("", "0"))
         if turn == 1:
             v = self._get("m")
             mode = FROM_HAMLIB.get(v[0].upper()) if v else None
@@ -2631,6 +2766,8 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
     next_poll = 0.0
     pending_hz = stale_hz = None
     pending_until = 0.0
+    tx_check = time.monotonic() + 15.0 if SDR_HOLD_TX and rig.name not in ("hrd", "hrdip") else 0.0
+    tx_logged = False
 
     while not stop.is_set():
         # ---- queued writes (coalesced) --------------------------------------
@@ -2708,6 +2845,15 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
             evs = []
         now = time.monotonic()
         for ev in evs:
+            if ev[0] == "tx":
+                changed = ev[1] != get_state()["tx"]
+                set_state(tx=ev[1])
+                if changed:           # INFO once, so the log shows that the TX state is read
+                    LOG.log(logging.INFO if ev[1] and not tx_logged else logging.DEBUG,
+                            "rig->%s, SDR and RRXP pages on %.3f kHz", "TX" if ev[1] else "RX",
+                            sdr_state().get("freq_khz") or 0)
+                    tx_logged = True
+                continue
             if ev[0] == "txvfo":
                 set_tx_vfo(ev[1])
                 continue
@@ -2761,6 +2907,13 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
                 if get_state()["freq_khz"] != new:
                     set_state(freq_khz=new)
                     LOG.debug("rig->%s %.3f kHz", vfo, new)
+
+        if tx_check and now >= tx_check:
+            tx_check = 0.0
+            if _sdr_view.tx_ts is None:
+                LOG.warning("no TX state from %s yet - sdr_hold_on_tx has no effect without it%s", rig.name,
+                            " (the OmniRig rig file needs a TX status: pmTX / pmRX)"
+                            if rig.name == "omnirig" else "")
 
         time.sleep(0.01)
 
@@ -3261,7 +3414,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/services":
             self._out(services_payload())
         else:
-            st = get_state()
+            st = sdr_state()
             m_sdr = sdr_mode(st["mode"])
             f = st["freq_khz"]
             if isinstance(f, (int, float)):
@@ -3391,9 +3544,10 @@ class Rigctl:
         self.source = source
         self._skip_mode_until = 0.0    # after an ignored F: the M that belongs to it
 
-    @staticmethod
-    def _freq_hz() -> int:
-        return int(round((get_state().get("freq_khz") or 0) * 1000))
+    def _freq_hz(self, key: str = "freq_khz") -> int:
+        # an RRXP page is a receiver: it keeps its frequency during TX (sdr_hold_on_tx)
+        st = sdr_state() if self.source.startswith("ws-cat") else get_state()
+        return int(round((st.get(key) or 0) * 1000))
 
     @staticmethod
     def _mode() -> str:
@@ -3459,7 +3613,7 @@ class Rigctl:
                 other, args = self._split_vfo(args)
             if cmd == "f":
                 if other:
-                    return f"{int(round((get_state().get('freq_b_khz') or 0) * 1000))}\n"
+                    return f"{self._freq_hz('freq_b_khz')}\n"
                 return f"{self._freq_hz()}\n"
             if cmd == "F":
                 if other:
@@ -4563,6 +4717,9 @@ CLI_OPTIONS = [
           help="ignore frequencies from pages / programs outside the bands of this IARU region / all regions")),
     ("--iaru-margin", "rig", "iaru_margin_khz",
      dict(type=float, help="kHz still allowed outside the band edges (default 50)")),
+    ("--sdr-hold-on-tx", "rig", "sdr_hold_on_tx",
+     dict(action=argparse.BooleanOptionalAction,
+          help="SDR / RRXP pages keep their frequency while the rig transmits (FT8 split Fake It)")),
     # servers
     ("--http-port", "http", "port", dict(type=int)),
     ("--rigctld", "rigctld", "enabled", dict(action=argparse.BooleanOptionalAction)),
@@ -4699,7 +4856,7 @@ def show_config(cfg: configparser.ConfigParser, source: Optional[Path]) -> None:
 
 def main() -> int:
     global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE, IARU_REGION, IARU_MARGIN_HZ
-    global FOLLOW_ONLY
+    global FOLLOW_ONLY, SDR_HOLD_TX
 
     args = build_arg_parser().parse_args()
     logging.basicConfig(
@@ -4742,6 +4899,12 @@ def main() -> int:
     if IARU_REGION:
         LOG.info("[startup] frequencies outside the %s are ignored "
                  "(%g kHz allowed on the band edges)", iaru_plan_name(IARU_REGION), IARU_MARGIN_HZ / 1000.0)
+    SDR_HOLD_TX = rsec.getboolean("sdr_hold_on_tx", False)
+    if SDR_HOLD_TX:
+        LOG.info("[startup] SDR and RRXP pages keep their frequency while the rig transmits")
+        if rig.name in ("hrd", "hrdip"):
+            LOG.warning("sdr_hold_on_tx: the TX state is not read through HRD (backend %s) - no effect "
+                        "unless N1MM+ reports it ([n1mm] track_tx)", rig.name)
     _Handler.backend_name = rig.name
     LOG.info("[startup] backend = %s (mode %s)", rig.name,
              "writable" if MODE_WRITABLE else "read-only")
