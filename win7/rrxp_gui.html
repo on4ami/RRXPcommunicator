@@ -621,7 +621,8 @@ const F=[
   ['reverse','Reverse dial','yn'],
   ['acceleration','Acceleration from (counts)','num',null,'0 = off; lower = sooner big jumps'],
   ['fine_divisor','Fine: step divided by','num']]},
- {t:'SDR / CW',s:'sdr',f:[['cw_pitch','CW pitch (Hz)','num'],['cw_offset','Apply CW offset to SDR','yn']]},
+ {t:'SDR / CW',s:'sdr',f:[['cw_pitch','CW pitch (Hz)','num'],['cw_offset','Apply CW offset to SDR','yn'],
+  ['keep_alive','Keep KiwiSDR active (no inactivity timeout)','yn',null,'KiwiSDR and Web-888 pages stay connected without tuning, as long as the page is open and the engine runs. Time limits per day set by the receiver owner still apply. Public receivers have few places: close the page when you stop listening.']]},
  {t:'DX cluster',s:'dxcluster',f:[
   ['enabled','DX cluster enabled','yn'],['host','Cluster host','txt'],['port','Cluster port','num'],
   ['callsign','Your callsign','txt'],['command','Login commands','txt',null,'separate with |'],

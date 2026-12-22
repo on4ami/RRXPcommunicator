@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.34  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.35  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.34.
+Control panel with built-in web browser for RRXP communicator 1.4.35.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -40,6 +40,14 @@ OpsLog only sends this when something changes. The N1MM+ receiver is switched
 off when it uses the same port.
 If OpsLog shares its CAT on 4532, set the OpsLog CAT address to 127.0.0.1:4532:
 RRXP's own rigctld server is then off and WSJT-X connects to OpsLog.
+
+KEEP KIWISDR ACTIVE (new in 1.4.35)
+Settings > SDR / CW, default no. Many KiwiSDR and Web-888 receivers disconnect
+when you do not tune for a while. With yes, the page stays connected as long as
+it is open and the engine runs. Save settings and restart the engine.
+Time limits per day set by the receiver owner still apply. Public receivers have
+few places: close the page when you stop listening.
+With Tampermonkey: install browser script 6.7.
 
 HOLD THE SDR FREQUENCY WHILE THE RIG TRANSMITS (new in 1.4.34)
 Settings > Rig connection, default no. For FT8 programs that move the rig during

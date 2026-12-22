@@ -718,9 +718,20 @@ def pitch_label(hz: int) -> str:
     return f"PIT {hz:+d}" if hz else "PIT 0"
 
 
+SDR_KEEP_ALIVE = False   # [sdr] keep_alive (1.4.35): KiwiSDR pages answer the inactivity check themselves
+
+
+def with_keep_alive(out: dict) -> dict:
+    """/freq and /freq2: tell the browser script to keep the KiwiSDR session active.
+    Part of the rig poll, so it ends by itself when the engine stops."""
+    if SDR_KEEP_ALIVE:
+        out["sdr_keep_alive"] = True
+    return out
+
+
 def apply_sdr_config(cfg: configparser.ConfigParser) -> None:
     global CW_PITCH_HZ, CW_OFFSET_EN, CW_PITCH_DEFAULT, CW_OFFSET_MASTER
-    global PITCH_MIN_HZ, PITCH_MAX_HZ, PITCH_STEP_HZ
+    global PITCH_MIN_HZ, PITCH_MAX_HZ, PITCH_STEP_HZ, SDR_KEEP_ALIVE
     PITCH_MIN_HZ = cfg.getint("sdr", "pitch_min", fallback=0)
     PITCH_MAX_HZ = cfg.getint("sdr", "pitch_max", fallback=1500)
     PITCH_STEP_HZ = max(1, cfg.getint("sdr", "pitch_step", fallback=25))
@@ -731,6 +742,9 @@ def apply_sdr_config(cfg: configparser.ConfigParser) -> None:
     LOG.info("CW pitch = %d Hz (offset %s), E2 range %+d..%+d step %d",
              CW_PITCH_HZ, "on" if CW_OFFSET_EN else "off",
              PITCH_MIN_HZ, PITCH_MAX_HZ, PITCH_STEP_HZ)
+    SDR_KEEP_ALIVE = cfg.getboolean("sdr", "keep_alive", fallback=False)
+    if SDR_KEEP_ALIVE:
+        LOG.info("KiwiSDR / Web-888 pages are kept active (no inactivity timeout)")
 
 
 SDR_MODE_MAP = {
@@ -3424,7 +3438,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self._serve_install(path):
             return
         if path in ("/vfos", "/freq2"):
-            self._out(vfo_payload() if path == "/vfos" else freq2_payload())
+            self._out(vfo_payload() if path == "/vfos" else with_keep_alive(freq2_payload()))
             return
         if path == "/spots":
             self._serve_dx_spots()
@@ -3445,7 +3459,7 @@ class _Handler(BaseHTTPRequestHandler):
             if isinstance(f, (int, float)):
                 f = round(f + cw_offset_hz(m_sdr) / 1000.0, 3)
             self._remember_freq_report(f, m_sdr)
-            self._out({"freq_khz": f, "mode": m_sdr})
+            self._out(with_keep_alive({"freq_khz": f, "mode": m_sdr}))
 
     def _serve_set2(self):
         try:
@@ -4800,6 +4814,9 @@ CLI_OPTIONS = [
      dict(action=BooleanOptionalAction, help="invert the RC-28 dial direction")),
     ("--cw-pitch", "sdr", "cw_pitch", dict(type=int)),
     ("--cw-offset", "sdr", "cw_offset", dict(action=BooleanOptionalAction)),
+    ("--sdr-keep-alive", "sdr", "keep_alive",
+     dict(action=BooleanOptionalAction,
+          help="keep KiwiSDR / Web-888 pages active: no inactivity timeout")),
 ]
 
 
