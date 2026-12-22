@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RRXP communicator - WebSDR / KiwiSDR / Web-888 / OpenWebRX / UberSDR sync
 // @namespace    rrxp-communicator
-// @version      6.5
+// @version      6.6
 // @description  Two-way frequency and mode sync between RRXP communicator and WebSDR, KiwiSDR, Web-888, OpenWebRX and UberSDR pages.
 // @include      /^https?:\/\/[^\/]+:80[0-9][0-9]\//
 // @include      /^https?:\/\/[^\/]+:8[0-9][0-9][0-9]\//
@@ -42,12 +42,12 @@
     const DETECT_INTERVAL_MS = 1000;
     const DETECT_TIMEOUT_MS = 60000;
     const FREQ_TOL_KHZ = 0.02;
-    // Rig first (6.4, 6.5): at page start the rig frequency is applied to the SDR first.
+    // Rig first (6.4, 6.5, 6.6): at page start the rig frequency and mode are applied to the SDR first.
     // A slow page (KiwiSDR still connecting, dial "NaN") loses an early tune, so the rig
-    // frequency is written again every RIG_FIRST_RETRY_MS once the SDR dial is readable,
-    // until the SDR shows it for RIG_FIRST_SETTLE_MS. Then SDR -> rig starts with the dial
-    // as baseline. Gives up after RIG_FIRST_TRIES writes without success (frequency the SDR
-    // cannot receive) or RIG_FIRST_MAX_MS. The page's own start frequency is never sent.
+    // frequency and mode are written again every RIG_FIRST_RETRY_MS once the SDR dial is
+    // readable, until the SDR shows both for RIG_FIRST_SETTLE_MS. Then SDR -> rig starts with the dial
+    // as baseline. Gives up after RIG_FIRST_TRIES writes without success (frequency or
+    // mode the SDR cannot receive) or RIG_FIRST_MAX_MS. The page's own start frequency is never sent.
     const RIG_FIRST_SETTLE_MS = 1500;
     const RIG_FIRST_RETRY_MS = 1500;
     const RIG_FIRST_TRIES = 6;
@@ -171,6 +171,14 @@
         if (m === 'fm' || m === 'nfm' || m === 'nbfm') return 'nbfm';
         return m;
     }
+    // Rig mode -> SDR mode (6.6). SDR pages have no DIGI/RTTY modes and KiwiSDR falls back to
+    // AM on a mode name it does not know. Rig "rtty" is RTTY-L, "rtty-r" is RTTY-U.
+    const RIG_TO_SDR = {
+        'data-u': 'usb', 'digi-u': 'usb', 'digu': 'usb', 'pkt-u': 'usb', 'pktusb': 'usb', 'rtty-u': 'usb', 'rtty-r': 'usb', 'rttyr': 'usb',
+        'data-l': 'lsb', 'digi-l': 'lsb', 'digl': 'lsb', 'pkt-l': 'lsb', 'pktlsb': 'lsb', 'rtty-l': 'lsb', 'rtty': 'lsb',
+        'cw-r': 'cw', 'cwr': 'cw', 'cwu': 'cw', 'fm': 'nbfm',
+    };
+    function rigToSdrMode(m) { m = String(m).toLowerCase(); return RIG_TO_SDR[m] || m; }
     function tol() { return (A && A.tol) || FREQ_TOL_KHZ; }
     function nearlyEqual(a, b) { return a != null && b != null && Math.abs(a - b) <= tol(); }
     function okNum(v) { return typeof v === 'number' && isFinite(v) && v > 0; }
@@ -411,6 +419,7 @@
     function applyTune(freqKhz, mode) {
         if (!enabled || !A || !okNum(freqKhz)) return;
         if (Date.now() < manualHoldUntil) return;
+        mode = rigToSdrMode(mode);
         lastRigFreq = freqKhz; lastRigMode = mode;
         if (rigFirst) {                                // watchSdr() tunes the SDR until it is there
             if (!rigSeenTs) {
@@ -459,12 +468,14 @@
             const now = Date.now();
             let done = now - syncStartTs >= RIG_FIRST_MAX_MS, why = 'timeout';
             if (!done && lastRigFreq != null && s.freq != null) {     // dial readable = page ready
-                if (nearlyEqual(s.freq, lastRigFreq)) {
+                // 6.6: the mode must match too; a page without a readable mode gets it written once
+                const modeOk = s.mode != null ? normMode(s.mode) === normMode(lastRigMode) : rigPushes > 0;
+                if (nearlyEqual(s.freq, lastRigFreq) && modeOk) {
                     if (!rigOkTs) rigOkTs = now;
-                    if (now - rigOkTs >= RIG_FIRST_SETTLE_MS) { done = true; why = 'SDR on the rig frequency'; }
+                    if (now - rigOkTs >= RIG_FIRST_SETTLE_MS) { done = true; why = 'SDR on the rig frequency and mode'; }
                 } else {
                     rigOkTs = 0;
-                    if (rigPushes >= RIG_FIRST_TRIES) { done = true; why = 'SDR did not take ' + lastRigFreq + ' kHz'; }
+                    if (rigPushes >= RIG_FIRST_TRIES) { done = true; why = 'SDR did not take ' + lastRigFreq + ' kHz ' + lastRigMode; }
                     else if (now - rigPushTs >= RIG_FIRST_RETRY_MS) {
                         rigPushTs = now; rigPushes++;
                         try {

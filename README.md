@@ -1,7 +1,13 @@
-# RRXP Communicator – v1.4.32
+# RRXP Communicator – v1.4.33
 
-Huidige versie: **1.4.32** (Windows 7-editie 1.4.32-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.33** (Windows 7-editie 1.4.33-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.33
+- **Remote SDR volgt frequentie en mode van de rig**: een SDR-pagina (KiwiSDR, Web-888, WebSDR, OpenWebRX, UberSDR)
+  wordt eerst op de frequentie én de mode van de rig gezet; pas daarna kan ze de rig aansturen. DIGI-U / PKT-U en
+  RTTY-U worden USB, DIGI-L / PKT-L en RTTY-L worden LSB. In het venster voor de 2e VFO kwam een KiwiSDR bij een rig
+  in digimode in AM te staan.
 
 ## Nieuw in 1.4.32
 - **Samenwerken met OpsLog** (`[rig] backend = opslog`, Settings > Rig connection > Backend): OpsLog houdt de radio

@@ -1215,6 +1215,8 @@ def tune_url(url: str, typ: str, khz, mode: str) -> str:
     if khz <= 0:
         return url
     m = (mode or "usb").lower()
+    # rig modes the SDR pages do not have; everything else unknown opens in USB
+    m = {"cw-r": "cw", "data-l": "lsb", "pkt-l": "lsb", "rtty": "lsb", "rtty-l": "lsb"}.get(m, m)
     u = urllib.parse.urlsplit(url)
     q = urllib.parse.parse_qsl(u.query, keep_blank_values=True)
     if typ in ("KiwiSDR", "Web-888"):
