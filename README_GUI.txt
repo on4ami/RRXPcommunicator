@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.31  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.32  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.31.
+Control panel with built-in web browser for RRXP communicator 1.4.32.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -24,6 +24,22 @@ PAGES
   Log        Live engine log, filter, follow, copy, save to file
   Tools      Port check, /spots test, effective settings, COM ports, docs,
              folders (program, INI, map tile cache)
+
+OPSLOG (new in 1.4.32)
+For a station where the logger OpsLog holds the radio. The communicator needs
+no COM port or OmniRig: it reads and tunes the rig through OpsLog.
+  1. OpsLog: Settings > CAT > Share CAT, protocol "Hamlib NET rigctl",
+     sharing port 4534 (4532 and 4533 are used by RRXP itself).
+  2. RRXP: Settings > Rig connection > Backend = opslog, Save & restart engine.
+Frequency, mode and split go both ways; the transmit state is followed. The
+Dashboard shows "OpsLog  CAT 4534, two-way".
+Optional, receive only: OpsLog > Connections > Outbound > Add, service type
+"N1MM RadioInfo (freq + mode)", 127.0.0.1, port 12060. It is used while the CAT
+link is not there; requests to tune are then ignored and the log says so.
+OpsLog only sends this when something changes. The N1MM+ receiver is switched
+off when it uses the same port.
+If OpsLog shares its CAT on 4532, set the OpsLog CAT address to 127.0.0.1:4532:
+RRXP's own rigctld server is then off and WSJT-X connects to OpsLog.
 
 IGNORE FREQUENCIES OUTSIDE THE IARU BAND PLAN (new in 1.4.31)
 Settings > Rig connection: choose your IARU region (1 = Europe, Africa, Middle

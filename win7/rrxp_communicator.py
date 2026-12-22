@@ -28,6 +28,9 @@ Rig backends ([rig] backend = ...)
   hrdip    Ham Radio Deluxe Rig Control built-in IP server (TCP 7809), the
            same link DM-780 and WSJT-X use. HRD keeps the COM port; frequency,
            VFO B and mode (HRD dropdown, e.g. 'Main Mode') are read and written.
+  opslog   The logger OpsLog holds the radio itself. Two-way through OpsLog's
+           Share CAT server (TCP 4534); receive only through its N1MM
+           RadioInfo XML (UDP 12060).
 
 All backends feed the same shared state, so the TMate2, the userscripts
 (HTTP 8765), rigctld (TCP 4532), WebSocket rigctl and DX spot stream
@@ -129,7 +132,7 @@ _events: list[dict] = []
 # Services the engine really runs, for the GUI Dashboard (1.4.28): key ->
 # {"name", "detail", "up"}. Order of SERVICE_ORDER, unknown keys last.
 SERVICE_ORDER = ("http", "rigctld", "wsrigctl", "winkeyer", "rotctld", "pstrotator",
-                 "n1mm", "dxcluster", "tmate2", "rc28")
+                 "opslog", "n1mm", "dxcluster", "tmate2", "rc28")
 _services: dict = {}
 _services_lock = threading.Lock()
 
@@ -405,11 +408,35 @@ def bandplan_ignores(hz: int, source: str, cur_khz=None) -> bool:
     return True
 
 
+# Name of the program that is master while the backend can only receive ("OpsLog"
+# without its CAT link, 1.4.32); "" = normal. Requests to tune are then ignored: the
+# program would not follow, and the pages would show a frequency the rig is not on.
+FOLLOW_ONLY = ""
+_follow_ignoring: set = set()      # sources already named in the log
+
+
+def follow_only_ignores(source: str) -> bool:
+    if not FOLLOW_ONLY:
+        return False
+    if source not in _follow_ignoring:
+        _follow_ignoring.add(source)
+        LOG.info("%s: request ignored - no CAT link to %s, only following it", source, FOLLOW_ONLY)
+    return True
+
+
+def ignored_reason() -> str:
+    return "follow_only" if FOLLOW_ONLY else "outside_bandplan"
+
+
 def request_active_freq(hz: int, source: str) -> Optional[bool]:
     """Queue a VFO write unless it is just an echo of the current value (False)
-    or ignored because it is outside the IARU band plan (None)."""
+    or ignored: outside the IARU band plan or following OpsLog (None)."""
     hz = normalize_client_frequency_hz(hz, source)
     cur = get_state().get("freq_khz")
+    if FOLLOW_ONLY and cur is not None and abs(hz / 1000.0 - cur) <= 0.010:
+        return False
+    if follow_only_ignores(source):
+        return None
     if bandplan_ignores(hz, source, cur):
         return None
     if cur is not None and abs(hz / 1000.0 - cur) <= 0.010:   # <=10 Hz: echo
@@ -457,9 +484,13 @@ def freq2_payload() -> dict:
 
 def request_opposite_freq(hz: int, source: str) -> Optional[bool]:
     """Queue an absolute write to the 2nd VFO unless it is an echo (False) or
-    ignored because it is outside the IARU band plan (None)."""
+    ignored: outside the IARU band plan or following OpsLog (None)."""
     hz = normalize_client_frequency_hz(hz, source)
     cur = get_state().get("freq_b_khz")
+    if FOLLOW_ONLY and cur is not None and abs(hz / 1000.0 - cur) <= 0.010:
+        return False
+    if follow_only_ignores(source):
+        return None
     if bandplan_ignores(hz, source, cur):
         return None
     if cur is not None and abs(hz / 1000.0 - cur) <= 0.010:
@@ -484,7 +515,7 @@ def request_mode(mode: str, source: str) -> bool:
     if not mode:
         return False
     cur = get_state().get("mode") or "usb"
-    if mode == cur:
+    if mode == cur or follow_only_ignores(source):
         return False
     # CW/CW-R and RTTY/RTTY-R are distinct rig modes even when they share
     # an SDR demodulator. Never suppress those transitions as SDR echoes.
@@ -2248,6 +2279,297 @@ class HrdIpBackend:
             LOG.debug("hrdip: unexpected split reply %r", reply)
 
 
+class OpsLogCat(RigctldBackend):
+    """Client of OpsLog's "Share CAT" server (Hamlib NET rigctl).
+
+    Uses the plain short commands every NET rigctl client sends: a get answers
+    with its values, one per line (or "RPRT -n"), a set with "RPRT n".
+    """
+    REPLY_LINES = {"f": 1, "m": 2, "s": 2, "i": 1, "t": 1}
+    RETRY_S = 5.0
+
+    def __init__(self, addr: str, timeout: float = 1.5):
+        host, _, port = addr.strip().rpartition(":")
+        if not host:                                   # "4534" or "host" only
+            host, port = ("127.0.0.1", port) if port.isdigit() else (port, "4534")
+        self.host = host.strip("[]") or "127.0.0.1"
+        self.port = int(port or 4534)
+        self.timeout = timeout
+        self.vfo_mode = False
+        self.sock: Optional[socket.socket] = None
+        self._buf = b""
+        self._pending: list = []
+        self._proc = None
+        self._next_connect = 0.0
+        self._down_logged = False
+        self._rot = 0
+        self._unsupported: set = set()
+
+    def _connect(self):
+        # short: this runs in the rig worker, which also reads OpsLog's UDP
+        s = socket.create_connection((self.host, self.port), timeout=0.5)
+        s.settimeout(self.timeout)
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock, self._buf = s, b""
+        self._unsupported.clear()
+        self._down_logged = False
+
+    def _drop(self, why: str):
+        if self.sock is not None:
+            self.sock.close()
+        self.sock = None
+        self._next_connect = time.monotonic() + self.RETRY_S
+        if not self._down_logged:
+            self._down_logged = True
+            LOG.warning("OpsLog CAT %s:%d not reachable (%s) - receive only until it answers. In OpsLog: "
+                        "Settings > CAT > Share CAT, protocol Hamlib NET rigctl, sharing port %d",
+                        self.host, self.port, why, self.port)
+
+    def _line(self, deadline: float) -> str:
+        while b"\n" not in self._buf:
+            if time.monotonic() > deadline:
+                raise socket.timeout("no reply")
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("closed by OpsLog")
+            self._buf += chunk
+        line, _, self._buf = self._buf.partition(b"\n")
+        return line.decode("ascii", "ignore").strip()
+
+    def ask(self, text: str) -> tuple[list, int]:
+        """Send one command; return (value lines, RPRT code)."""
+        if self.sock is None:
+            if time.monotonic() < self._next_connect:
+                raise BackendError("no CAT link to OpsLog")
+            try:
+                self._connect()
+            except OSError as exc:
+                self._drop(str(exc))
+                raise BackendError("no CAT link to OpsLog")
+        want = self.REPLY_LINES.get(text[0], 0)
+        try:
+            self._buf = b""
+            self.sock.sendall((text + "\n").encode("ascii"))
+            deadline = time.monotonic() + self.timeout
+            lines: list = []
+            while True:
+                line = self._line(deadline)
+                if line.startswith("RPRT"):
+                    code = int(line.split()[1])
+                    if code == 0 and want:             # belongs to the previous command
+                        continue
+                    return lines, code
+                lines.append(line)
+                if want and len(lines) == want:
+                    return lines, 0
+        except (OSError, ValueError, IndexError) as exc:
+            self._drop(str(exc))
+            raise BackendError(str(exc))
+
+    def _get(self, cmd: str) -> Optional[list]:
+        """Values, or None when OpsLog refuses the command (then not asked again)."""
+        if cmd in self._unsupported:
+            return None
+        lines, rc = self.ask(cmd)
+        if rc != 0:
+            if cmd in "sit":
+                self._unsupported.add(cmd)
+                LOG.info("OpsLog CAT: command %s not supported (RPRT %d)", cmd, rc)
+            return None
+        return lines
+
+    def poll(self, skip_a: bool, skip_b: bool):
+        """Frequency at every poll; mode, split and TX state in turn. Raises BackendError."""
+        self._rot += 1
+        if not skip_a or self.sock is None:
+            v = self._get("f")
+            hz = int(float(v[0])) if v and re.fullmatch(r"\d+(\.\d+)?", v[0]) else 0
+            if hz > 0 and not skip_a:
+                self._pending.append((ACTIVE_VFO, hz))
+        turn = self._rot % 3
+        if turn == 1:
+            v = self._get("m")
+            mode = FROM_HAMLIB.get(v[0].upper()) if v else None
+            if mode:
+                self._pending.append(("mode", mode))
+        elif turn == 2:
+            v = self._get("t")
+            if v:
+                set_state(tx=v[0] not in ("", "0"))
+        else:
+            v = self._get("s")
+            if v:
+                split = v[0] == "1"
+                self._pending.append(("txvfo", opposite_vfo() if split else ACTIVE_VFO))
+                b = self._get("i") if split and not skip_b else None
+                if b and b[0].split(".")[0].isdigit() and int(float(b[0])) > 0:
+                    self._pending.append((opposite_vfo(), int(float(b[0]))))
+
+    def set_freq(self, vfo: str, hz: int):
+        cmd = "F" if vfo.upper() == ACTIVE_VFO else "I"
+        _, rc = self.ask(f"{cmd} {max(0, int(hz))}")
+        if rc != 0:
+            LOG.warning("OpsLog CAT: set VFO %s %d Hz refused (RPRT %d)", vfo, hz, rc)
+
+    def set_mode(self, mode: str) -> bool:
+        hm = TO_HAMLIB.get(mode.lower())
+        if hm is None:
+            return False
+        _, rc = self.ask(f"M {hm} 0")                  # 0 = rig default width
+        if rc != 0:
+            LOG.warning("OpsLog CAT: mode %s refused (RPRT %d)", hm, rc)
+        return rc == 0
+
+
+class OpsLogBackend:
+    """Work with the logger OpsLog, which holds the radio itself.
+
+    Two links; one is enough to follow OpsLog:
+      opslog_cat   TCP to OpsLog's "Share CAT" server (Hamlib NET rigctl):
+                   two-way, frequency / mode / split / TX are read and written.
+      opslog_port  UDP, OpsLog's outbound "N1MM RadioInfo (freq + mode)":
+                   receive only, used while the CAT link is not there.
+    Without the CAT link, requests to tune are ignored (FOLLOW_ONLY).
+    """
+    name = "opslog"
+    follow_only = "OpsLog"         # rig_worker / main: start without data
+
+    def __init__(self, sec):
+        self.host = (sec.get("opslog_host", "127.0.0.1") or "").strip() or "127.0.0.1"
+        self.port = int((sec.get("opslog_port", "12060") or "").strip() or 12060)
+        allowed = (sec.get("opslog_senders", "127.0.0.1") or "").replace(",", " ")
+        self.allowed_senders = set(allowed.split())       # empty = any sender
+        self.sock: Optional[socket.socket] = None
+        cat = (sec.get("opslog_cat", "127.0.0.1:4534") or "").strip()
+        self.cat = None if cat.lower() in ("", "off", "no") else OpsLogCat(cat)
+        self.mode_writable = self.cat is not None
+        self._linked = False
+        self._last: Optional[dict] = None                 # last freq / tx freq / mode
+        self._pending: list = []
+        self._warned: set = set()
+
+    def open(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setblocking(False)
+        try:
+            sock.bind((self.host, self.port))
+        except OSError as exc:
+            sock.close()
+            raise BackendError(f"cannot open UDP {self.host}:{self.port} for OpsLog ({exc})")
+        self.sock = sock
+        self.port = int(sock.getsockname()[1])
+        self._show_state()
+        LOG.info("OpsLog RadioInfo UDP on %s:%d (senders %s)", self.host, self.port,
+                 ", ".join(sorted(self.allowed_senders)) or "ANY")
+
+    def close(self):
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+        if self.cat is not None:
+            self.cat.close()
+
+    def _show_state(self):
+        if self._linked:
+            service_state("opslog", "OpsLog", f"CAT {self.cat.port}, two-way", True)
+        elif self._last is not None:
+            service_state("opslog", "OpsLog", f"UDP {self.port}, receive only", True)
+        else:
+            service_state("opslog", "OpsLog", "waiting for OpsLog", False)
+
+    def _set_linked(self, up: bool):
+        """CAT link up: requests to tune go to OpsLog. Down: they are ignored."""
+        global FOLLOW_ONLY
+        if up == self._linked:
+            return
+        self._linked = up
+        FOLLOW_ONLY = "" if up else self.follow_only
+        _follow_ignoring.clear()
+        if up:
+            LOG.info("OpsLog CAT connected to %s:%d - two-way", self.cat.host, self.cat.port)
+        self._show_state()
+
+    def _warn_once(self, key: str, text: str, *args):
+        if key not in self._warned:
+            self._warned.add(key)
+            LOG.warning(text, *args)
+
+    def handle_packet(self, data: bytes, sender: str = "127.0.0.1") -> bool:
+        if self.allowed_senders and sender not in self.allowed_senders:
+            self._warn_once("sender " + sender, "OpsLog packet refused from %s (opslog_senders = %s)",
+                            sender, " ".join(sorted(self.allowed_senders)))
+            return False
+        info = parse_n1mm_radio_info(data)
+        if info is None:
+            self._warn_once("format", "UDP %d: packet from %s is not RadioInfo - in OpsLog choose the "
+                            "service type \"N1MM RadioInfo (freq + mode)\"", self.port, sender)
+            return False
+        nr, focus = info["radio_nr"], info["focus_radio_nr"]
+        if nr and focus and nr != focus:
+            return False                                  # second radio, not in focus
+        hz = info["freq_hz"]
+        if not hz or info["is_connected"] is False:
+            return False
+        if info["mode_raw"] and info["mode"] is None:
+            self._warn_once("mode " + info["mode_raw"],
+                            "OpsLog mode %r is not mapped - only the frequency is followed", info["mode_raw"])
+        tx_hz = info["tx_freq_hz"] or hz
+        first = self._last is None
+        new = {"hz": hz, "tx_hz": tx_hz, "mode": info["mode"] or (self._last or {}).get("mode")}
+        if new != self._last:
+            LOG.log(logging.INFO if first else logging.DEBUG, "OpsLog: %.3f kHz, mode %s%s", hz / 1000.0,
+                    (info["mode"] or info["mode_raw"] or "?").upper(),
+                    f", split TX {tx_hz / 1000.0:.3f} kHz" if abs(tx_hz - hz) > 10 else "")
+        self._last = new
+        if first:
+            self._show_state()
+        if info["is_transmitting"] is not None and (not self._linked or "t" in self.cat._unsupported):
+            set_state(tx=info["is_transmitting"])
+        return True
+
+    def poll(self, skip_a: bool, skip_b: bool):
+        while self.sock is not None:
+            try:
+                data, peer = self.sock.recvfrom(65535)
+            except BlockingIOError:
+                break
+            except ConnectionResetError:                  # Windows: ICMP port unreachable
+                continue
+            self.handle_packet(data, peer[0])
+        if self.cat is not None:
+            try:
+                self.cat.poll(skip_a, skip_b)
+                self._set_linked(True)
+            except BackendError:
+                self._set_linked(False)
+            self._pending = self.cat.read()
+            if self._linked:
+                return
+        if self._last is None:
+            return
+        # OpsLog only sends on a change: repeat the last state, so a VFO A/B swap
+        # in the GUI also shows OpsLog's frequency on the new active VFO
+        split = abs(self._last["tx_hz"] - self._last["hz"]) > 10
+        self._pending = [(ACTIVE_VFO, self._last["hz"])]
+        if self._last["mode"]:
+            self._pending.append(("mode", self._last["mode"]))
+        if split:
+            self._pending.append((opposite_vfo(), self._last["tx_hz"]))
+        self._pending.append(("txvfo", opposite_vfo() if split else ACTIVE_VFO))
+
+    def read(self):
+        out, self._pending = self._pending, []
+        return out
+
+    def set_freq(self, vfo: str, hz: int):
+        if self._linked:
+            self.cat.set_freq(vfo, hz)
+
+    def set_mode(self, mode: str) -> bool:
+        return self._linked and self.cat.set_mode(mode)
+
+
 def make_backend(cfg: configparser.ConfigParser):
     """Build the backend from [rig] (or legacy [hrd])."""
     if cfg.has_section("rig"):
@@ -2277,7 +2599,9 @@ def make_backend(cfg: configparser.ConfigParser):
         b = HrdIpBackend(sec)
         b.split_button_cfg = sec.get("hrdip_split_button", "auto").strip()
         return b, sec
-    raise SystemExit(f"Unknown backend '{kind}' (hrd|hrdip|kenwood|yaesu|icom|icomtcp|omnirig|rigctld)")
+    if kind == "opslog":
+        return OpsLogBackend(sec), sec
+    raise SystemExit(f"Unknown backend '{kind}' (hrd|hrdip|kenwood|yaesu|icom|icomtcp|omnirig|rigctld|opslog)")
 
 
 # --------------------------------------------------------------------------- #
@@ -2289,7 +2613,8 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
     # 1) connect + wait for the first frequency (startup check)
     try:
         rig.open()
-        deadline = time.monotonic() + 20.0
+        follow_only = getattr(rig, "follow_only", "")
+        deadline = time.monotonic() + (1.0 if follow_only else 20.0)
         got = False
         while time.monotonic() < deadline and not got and not stop.is_set():
             rig.poll(False, False)
@@ -2302,12 +2627,16 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
                     set_state(freq_b_khz=ev[1] / 1000.0)
                 elif ev[0] == "mode":
                     set_state(mode=map_read_mode(ev[1]))
-        if not got:
+        if not got and not follow_only:
             raise BackendError("no frequency reply from the rig")
         st0 = get_state()
-        LOG.info("[startup] %s OK: %.3f kHz, mode %s, VFO %s %s", rig.name,
-                 st0["freq_khz"], (st0.get("mode") or "?").upper(), opposite_vfo(),
-                 f"{st0['freq_b_khz']:.3f} kHz" if st0.get("freq_b_khz") else "not read yet")
+        if not got:
+            LOG.info("[startup] %s OK: waiting for the first frequency from %s "
+                     "(CAT link, or a frequency change there)", rig.name, follow_only)
+        else:
+            LOG.info("[startup] %s OK: %.3f kHz, mode %s, VFO %s %s", rig.name,
+                     st0["freq_khz"], (st0.get("mode") or "?").upper(), opposite_vfo(),
+                     f"{st0['freq_b_khz']:.3f} kHz" if st0.get("freq_b_khz") else "not read yet")
     except Exception as exc:
         result["error"] = exc
         ready.set()
@@ -2591,6 +2920,8 @@ def _handle_tmate_event(e: dict):
 
     if e["type"] == "encoder":
         delta = e["delta"]
+        if control in ("main", "e1") and follow_only_ignores("tmate2"):
+            return
         if control == "main":
             cur = int((get_state()["freq_khz"] or 0) * 1000)
             _commands.put({"action": "active_freq", "hz": max(0, cur + delta * step_hz)})
@@ -2634,6 +2965,8 @@ def cycle_step() -> int:
 def rc28_tune(delta_hz: int) -> None:
     """Move the active VFO by delta_hz. Fast turns build on the last target,
     not on a rig readback that may still show the old frequency."""
+    if follow_only_ignores("rc28"):
+        return
     now = time.monotonic()
     cur = int(round((get_state().get("freq_khz") or 0) * 1000))
     base = _rc28_target["hz"] if (_rc28_target["hz"] and now < _rc28_target["until"]) else cur
@@ -2646,6 +2979,8 @@ def rc28_tune(delta_hz: int) -> None:
 
 
 def rc28_tune_b(delta_hz: int) -> None:
+    if follow_only_ignores("rc28"):
+        return
     _commands.put({"action": "opp_delta", "delta": int(delta_hz), "step": 1})
 
 
@@ -2973,7 +3308,7 @@ class _Handler(BaseHTTPRequestHandler):
         ignored = request_opposite_freq(int(round(khz * 1000)), "http2") is None
         out = vfo_payload()
         if ignored:
-            out["ignored"] = "outside_bandplan"
+            out["ignored"] = ignored_reason()
         self._out(out)
 
     def do_POST(self):
@@ -3000,6 +3335,8 @@ class _Handler(BaseHTTPRequestHandler):
                 else:
                     carrier = f - cw_offset_hz(use_mode) / 1000.0
                     ignored = request_active_freq(int(round(carrier * 1000)), "http") is None
+            if FOLLOW_ONLY and isinstance(m, str) and payload.get("source") == "gui":
+                ignored = m.lower() != get_state().get("mode")     # Dashboard mode button
             if ignored:
                 pass        # the mode belongs to the ignored frequency (e.g. AM broadcast)
             elif isinstance(m, str) and payload.get("source") == "gui":
@@ -3013,7 +3350,7 @@ class _Handler(BaseHTTPRequestHandler):
                     request_mode(internal, "http")
             out = get_state()
             if ignored:
-                out["ignored"] = "outside_bandplan"
+                out["ignored"] = ignored_reason()
             self._out(out)
         elif path.startswith("/config"):
             wv = payload.get("write_vfo") or payload.get("active_vfo")
@@ -3839,10 +4176,12 @@ def _n1mm_frequency_hz(value) -> Optional[int]:
     return hz if 100_000 <= hz <= 1_500_000_000 else None
 
 
-def _n1mm_mode(value: str) -> Optional[str]:
+def _n1mm_mode(value: str, freq_hz: Optional[int] = None) -> Optional[str]:
     mode = str(value or "").strip().upper().replace(" ", "")
     if not mode:
         return None
+    if mode == "SSB" and freq_hz and freq_hz < 10_000_000 and not 5_200_000 <= freq_hz <= 5_500_000:
+        return "lsb"                      # loggers may send SSB without the sideband
     if mode in N1MM_MODE_MAP:
         return N1MM_MODE_MAP[mode]
     if mode in N1MM_DIGITAL_MODES or mode.startswith(("PSK", "QPSK", "MFSK", "JT")):
@@ -3877,7 +4216,7 @@ def parse_n1mm_radio_info(data: bytes) -> Optional[dict]:
         "active_radio_nr": _n1mm_int(fields.get("activeradionr")),
         "freq_hz": _n1mm_frequency_hz(fields.get("freq")),
         "tx_freq_hz": _n1mm_frequency_hz(fields.get("txfreq")),
-        "mode": _n1mm_mode(fields.get("mode", "")),
+        "mode": _n1mm_mode(fields.get("mode", ""), _n1mm_frequency_hz(fields.get("freq"))),
         "mode_raw": fields.get("mode", ""),
         "is_split": _n1mm_bool(fields.get("issplit")),
         "is_transmitting": _n1mm_bool(fields.get("istransmitting")),
@@ -4108,6 +4447,8 @@ def start_rigctl_servers(cfg: configparser.ConfigParser) -> list:
 
 def avoid_rigctld_loop(cfg: configparser.ConfigParser, rig) -> None:
     """Never let the rigctld backend connect to our own rigctld server."""
+    if isinstance(rig, OpsLogBackend):
+        rig = rig.cat                  # OpsLog may share CAT on 4532, its default
     if not isinstance(rig, RigctldBackend):
         return
     if not cfg.getboolean("rigctld", "enabled", fallback=True):
@@ -4117,6 +4458,10 @@ def avoid_rigctld_loop(cfg: configparser.ConfigParser, rig) -> None:
     local = {"127.0.0.1", "localhost", "0.0.0.0", "::1", own_host}
     if rig.port == own_port and rig.host in local:
         cfg["rigctld"]["enabled"] = "no"
+        if isinstance(rig, OpsLogCat):
+            LOG.warning("OpsLog shares CAT on %s:%d - own rigctld server disabled; connect "
+                        "WSJT-X to OpsLog, or give OpsLog another sharing port (4534)", rig.host, rig.port)
+            return
         LOG.warning("rigctld backend uses %s:%d, the same port as RRXP communicator's "
                     "own rigctld server - own server disabled. To keep both, run "
                     "Hamlib rigctld on another port (e.g. -t 4533).", rig.host, rig.port)
@@ -4173,8 +4518,17 @@ def _yn(v: bool) -> str:
 CLI_OPTIONS = [
     # rig connection
     ("--backend", "rig", "backend",
-     dict(choices=["hrd", "hrdip", "kenwood", "yaesu", "icom", "icomtcp", "omnirig", "rigctld"],
+     dict(choices=["hrd", "hrdip", "kenwood", "yaesu", "icom", "icomtcp", "omnirig", "rigctld",
+                   "opslog"],
           help="rig connection type")),
+    ("--opslog-cat", "rig", "opslog_cat",
+     dict(help="backend opslog: HOST:PORT of OpsLog's Share CAT (default 127.0.0.1:4534), off = receive only")),
+    ("--opslog-host", "rig", "opslog_host",
+     dict(help="backend opslog: UDP bind address (default 127.0.0.1)")),
+    ("--opslog-port", "rig", "opslog_port",
+     dict(type=int, help="backend opslog: UDP port (default 12060)")),
+    ("--opslog-senders", "rig", "opslog_senders",
+     dict(help="backend opslog: allowed sender IPs, empty = any (default 127.0.0.1)")),
     ("--port", "rig", "port", dict(help="COM port, e.g. COM5")),
     ("--baud", "rig", "baudrate", dict(type=int, help="serial speed")),
     ("--stopbits", "rig", "stopbits", dict(type=int, choices=[1, 2])),
@@ -4369,6 +4723,7 @@ def show_config(cfg: configparser.ConfigParser, source: Optional[Path]) -> None:
 
 def main() -> int:
     global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE, IARU_REGION, IARU_MARGIN_HZ
+    global FOLLOW_ONLY
 
     args = build_arg_parser().parse_args()
     logging.basicConfig(
@@ -4394,6 +4749,17 @@ def main() -> int:
     if ACTIVE_VFO not in ("A", "B"):
         ACTIVE_VFO = "A"
     MODE_WRITABLE = bool(rig.mode_writable)
+    FOLLOW_ONLY = getattr(rig, "follow_only", "")
+    if isinstance(rig, OpsLogBackend) and rig.cat is not None:
+        rot_port = cfg.getint("rotator", "rotctld_port", fallback=4533)
+        if rig.cat.port == rot_port and rig.cat.host in ("127.0.0.1", "localhost", "::1"):
+            LOG.error("[rig] opslog_cat uses port %d, which is RRXP communicator's own rotator port - "
+                      "choose another sharing port in OpsLog, e.g. 4534", rot_port)
+    if (FOLLOW_ONLY and cfg.getboolean("n1mm", "enabled", fallback=False)
+            and cfg.getint("n1mm", "port", fallback=12060) == rig.port):
+        cfg["n1mm"]["enabled"] = "no"
+        LOG.warning("N1MM+ RadioInfo also uses UDP %d - N1MM+ receiver off while following %s",
+                    rig.port, FOLLOW_ONLY)
     ACCEPT_CLIENT_MODE = rsec.getboolean("accept_client_mode", True)
     IARU_REGION = parse_iaru_region(rsec.get("iaru_bandplan", "off"))
     IARU_MARGIN_HZ = parse_iaru_margin(rsec.get("iaru_margin_khz", "50"))

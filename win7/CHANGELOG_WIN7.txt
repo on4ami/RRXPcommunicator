@@ -1,5 +1,10 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.32-win7.1  2026-12-22
+- same as 1.4.32: backend "opslog", two-way through OpsLog's Share CAT (TCP 4534),
+  or receive only via its N1MM RadioInfo (UDP 12060); RadioInfo mode SSB is LSB
+  below 10 MHz
+
 1.4.31-win7.1  2026-12-22
 - same as 1.4.31: option to ignore frequencies outside the IARU band plan
   (Settings > Rig connection, [rig] iaru_bandplan = off | 1 | 2 | 3 | all, default off;
