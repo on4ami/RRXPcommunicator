@@ -1,4 +1,4 @@
-RRXP communicator 1.4.34
+RRXP communicator 1.4.35
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -75,6 +75,8 @@ INI (rrxp_communicator.ini in the install folder)
   [rc28]       Icom RC-28: enabled, tx / f1 / f2 button actions, reverse,
                acceleration, fine_divisor (see ICOM RC-28 below)
   [sdr]        cw_pitch, cw_offset
+               keep_alive = yes | no: KiwiSDR / Web-888 pages do not time out on
+               inactivity while the page is open and the engine runs (default no)
   [rigctld]    rigctld server 4532, allow_ptt (default no)
   [wsrigctl]   CAT WebSocket /proxy + /cat/status + /spots on 4531,
                host, max_clients = 32 (minimum 25), allowed_origins

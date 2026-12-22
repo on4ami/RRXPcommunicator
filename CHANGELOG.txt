@@ -1,5 +1,11 @@
 RRXP communicator - change log
 ==============================
+1.4.35  2026-12-22
+- New option "Keep KiwiSDR active" (Settings > SDR / CW, [sdr] keep_alive = yes | no,
+  --sdr-keep-alive), default off: KiwiSDR and Web-888 pages no longer disconnect
+  because of inactivity while the page is open and the engine runs. Daily time
+  limits and passwords of the receiver still apply. Browser script 6.7.
+
 1.4.34  2026-12-22
 - New option "Hold the SDR frequency while the rig transmits" (Settings > Rig
   connection, [rig] sdr_hold_on_tx = yes | no, --sdr-hold-on-tx), default off.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RRXP communicator - WebSDR / KiwiSDR / Web-888 / OpenWebRX / UberSDR sync
 // @namespace    rrxp-communicator
-// @version      6.6
+// @version      6.7
 // @description  Two-way frequency and mode sync between RRXP communicator and WebSDR, KiwiSDR, Web-888, OpenWebRX and UberSDR pages.
 // @include      /^https?:\/\/[^\/]+:80[0-9][0-9]\//
 // @include      /^https?:\/\/[^\/]+:8[0-9][0-9][0-9]\//
@@ -52,6 +52,7 @@
     const RIG_FIRST_RETRY_MS = 1500;
     const RIG_FIRST_TRIES = 6;
     const RIG_FIRST_MAX_MS = 60000;
+    const KEEP_ALIVE_MS = 30000;   // well below the shortest KiwiSDR inactivity limit (1 minute)
 
     const READ_VFO_CYCLE = ['current', 'A', 'B'];
     const WRITE_VFO_CYCLE = ['A', 'B'];
@@ -69,6 +70,7 @@
     let manualHoldUntil = 0;
     let pendingSend = null, sendTimer = null, lastSendTs = 0;
     let warnedNoConn = false;
+    let keepAliveTs = 0;
     let sdrPrevFreq = null, sdrPrevMode = null;   // previous dial reading (6.5)
     let rigFirst = false, syncStartTs = 0, rigSeenTs = 0, rigOkTs = 0, rigPushTs = 0, rigPushes = 0;
     const warned = {};
@@ -227,6 +229,9 @@
             const z = (typeof W.zoom === 'number') ? W.zoom : undefined;
             if (z === undefined) W.tune(freqKhz, mode); else W.tune(freqKhz, mode, z);
         },
+        // What the page itself sends when the user closes its "Inactivity timeout in one
+        // minute" panel. Does not touch the dial, nor the 24-hour limit per IP address.
+        keepAlive() { if (typeof W.msg_send === 'function') W.msg_send('SET inactivity_ack'); },
     };
 
     // Classic PA3FWM WebSDR (Twente type, port 8901): frequency in kHz via
@@ -509,6 +514,14 @@
         log('manual SDR tune detected ->', s.freq, 'kHz', s.mode || '');
         sendToRig(s.freq, s.mode != null ? (normMode(s.mode) || s.mode) : undefined);
     }
+    // KiwiSDR / Web-888 (6.7): only on request of the engine ([sdr] keep_alive = yes), which
+    // repeats it in every rig poll: ends when the engine stops, the sync is off or the page closes
+    function keepAlive() {
+        if (!enabled || !A || !A.keepAlive || Date.now() - keepAliveTs < KEEP_ALIVE_MS) return;
+        keepAliveTs = Date.now();
+        try { A.keepAlive(); warnOnce('keep-alive', 'keep-alive on: no inactivity timeout on this', A.name); }
+        catch (e) { warnOnce('keep-alive-err', 'keep-alive failed:', e); }
+    }
     function pollRig() {
         if (!enabled) return;
         try {
@@ -519,6 +532,7 @@
                     let data;
                     try { data = JSON.parse(res.responseText); } catch (e) { return; }
                     if (typeof data.freq_khz === 'number' && typeof data.mode === 'string') applyTune(data.freq_khz, data.mode);
+                    if (data.sdr_keep_alive === true) keepAlive();
                 },
                 onerror: () => { if (!warnedNoConn) { log('bridge unreachable at', GET_URL, '- is RRXP communicator running?'); warnedNoConn = true; } },
                 ontimeout: () => { if (!warnedNoConn) { log('bridge timed out'); warnedNoConn = true; } },

@@ -15,7 +15,7 @@ class TrackedVfoUserscriptTests(unittest.TestCase):
         cls.js = SCRIPT.read_text(encoding="utf-8")
 
     def test_packaged_script_is_v66(self):
-        self.assertRegex(self.js, r"(?m)^// @version\s+6\.6\s*$")
+        self.assertRegex(self.js, r"(?m)^// @version\s+6\.7\s*$")
 
     def test_rig_first_before_sdr_to_rig(self):
         # 6.4: the page's start frequency is never sent to the rig; SDR -> rig waits

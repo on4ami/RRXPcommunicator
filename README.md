@@ -1,7 +1,12 @@
-# RRXP Communicator – v1.4.34
+# RRXP Communicator – v1.4.35
 
-Huidige versie: **1.4.34** (Windows 7-editie 1.4.34-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.35** (Windows 7-editie 1.4.35-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.35
+- **KiwiSDR actief houden** (`[sdr] keep_alive = yes`, Settings > SDR / CW, standaard uit): KiwiSDR- en Web-888-pagina's
+  verbreken niet meer wegens inactiviteit, zolang de pagina open is en de engine draait. Daglimieten van de eigenaar
+  blijven gelden.
 
 ## Nieuw in 1.4.34
 - **SDR-frequentie vasthouden tijdens TX** (`[rig] sdr_hold_on_tx = yes`, Settings > Rig connection, standaard uit):
