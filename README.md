@@ -4,8 +4,9 @@ Huidige versie: **1.4.31** (Windows 7-editie 1.4.31-win7.1). Alle wijzigingen pe
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
 
 ## Nieuw in 1.4.31
-- **Frequenties buiten het IARU-bandplan negeren** (`[rig] iaru_bandplan = off | 1 | 2 | 3`, Settings > Rig connection):
+- **Frequenties buiten het IARU-bandplan negeren** (`[rig] iaru_bandplan = off | 1 | 2 | 3 | all`, Settings > Rig connection):
   pagina's en programma's kunnen de rig dan niet meer buiten de amateurbanden van die IARU-regio zetten. Standaard uit.
+  `all` neemt de drie regio's samen (40 m 7000-7300 kHz zoals in regio 2).
   Tot 50 kHz buiten de bandgrenzen blijft toegelaten (`iaru_margin_khz = 50`).
 
 ## Nieuw in 1.4.29

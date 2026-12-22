@@ -27,13 +27,15 @@ PAGES
 
 IGNORE FREQUENCIES OUTSIDE THE IARU BAND PLAN (new in 1.4.31)
 Settings > Rig connection: choose your IARU region (1 = Europe, Africa, Middle
-East; 2 = Americas; 3 = Asia, Pacific), Save settings and restart the engine.
+East; 2 = Americas; 3 = Asia, Pacific) or all, Save settings and restart the engine.
 SDR / RRXP pages, DX spots, the Dashboard and programs (WSJT-X, N1MM+, loggers)
 can then no longer tune the rig outside the amateur bands; the request and its
 mode are ignored and the Log page shows it. The dials of the rig, TMate2 and
 RC-28 are not limited. off (default) = no limit.
 50 kHz below and above each band is still allowed; change it with "Allowed
 outside the band edges (kHz)", 0 = exact limits.
+all = the bands of the three regions together, e.g. 40 m 7000-7300 and
+80 m 3500-4000 kHz as in region 2.
 Region 1 HF: 1810-2000, 3500-3800, 5351.5-5366.5, 7000-7200, 10100-10150,
 14000-14350, 18068-18168, 21000-21450, 24890-24990, 28000-29700 kHz.
 

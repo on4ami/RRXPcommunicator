@@ -321,12 +321,12 @@ def normalize_client_frequency_hz(hz: int, source: str) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# IARU band plan filter (1.4.31): [rig] iaru_bandplan = off | 1 | 2 | 3
+# IARU band plan filter (1.4.31): [rig] iaru_bandplan = off | 1 | 2 | 3 | all
 # When on, a request from a page or program to tune the rig outside the amateur
 # bands of that IARU region, plus iaru_margin_khz on each edge, is ignored. The operator's own dials (rig, TMate2,
 # RC-28) are never limited, and the rig's frequency is always shown as it is.
 # --------------------------------------------------------------------------- #
-IARU_REGION = 0                # 0 = off
+IARU_REGION = 0                # 0 = off, 1 / 2 / 3, or "all" = the three regions together
 IARU_MARGIN_HZ = 50_000        # still allowed below and above each band ([rig] iaru_margin_khz)
 # Band limits in Hz (dial frequency), limits included. HF: the IARU band plans of
 # regions 1 (2020), 2 and 3 (R3-004); VHF and up: IARU R1 VHF Handbook, R3-004 and
@@ -350,17 +350,24 @@ IARU_BANDS = {
                        (3_300_000_000, 3_500_000_000), (5_650_000_000, 5_925_000_000)),
 }
 BANDPLAN_MODE_SKIP_S = 1.0     # rigctl: F and M come as two commands
+IARU_BANDS["all"] = IARU_BANDS[1] + IARU_BANDS[2] + IARU_BANDS[3]
 _bandplan_ignoring: set = set()    # sources whose last request was ignored (log once)
 
 
-def parse_iaru_region(value) -> int:
-    """'off' -> 0, '1' / '2' / '3' -> region; anything else is off with a warning."""
+def iaru_plan_name(region) -> str:
+    return "band plans of all IARU regions" if region == "all" else f"IARU region {region} band plan"
+
+
+def parse_iaru_region(value):
+    """'off' -> 0, '1' / '2' / '3' -> region, 'all' -> all regions; anything else is off with a warning."""
     v = str(value or "").strip().lower()
     if v in ("", "off", "no", "false", "0"):
         return 0
     if v in ("1", "2", "3"):
         return int(v)
-    LOG.warning("[rig] iaru_bandplan = %s unknown - using off (choices: off 1 2 3)", value)
+    if v == "all":
+        return v
+    LOG.warning("[rig] iaru_bandplan = %s unknown - using off (choices: off 1 2 3 all)", value)
     return 0
 
 
@@ -376,7 +383,7 @@ def parse_iaru_margin(value) -> int:
     return 50_000
 
 
-def in_iaru_band(hz: int, region: int, margin_hz: int = 0) -> bool:
+def in_iaru_band(hz: int, region, margin_hz: int = 0) -> bool:
     return any(lo - margin_hz <= hz <= hi + margin_hz for lo, hi in IARU_BANDS[region])
 
 
@@ -393,8 +400,8 @@ def bandplan_ignores(hz: int, source: str, cur_khz=None) -> bool:
     first = source not in _bandplan_ignoring
     _bandplan_ignoring.add(source)
     LOG.log(logging.INFO if first else logging.DEBUG,
-            "%s: %.3f kHz ignored - outside the IARU region %d band plan",
-            source, hz / 1000.0, IARU_REGION)
+            "%s: %.3f kHz ignored - outside the %s",
+            source, hz / 1000.0, iaru_plan_name(IARU_REGION))
     return True
 
 
@@ -4222,8 +4229,8 @@ CLI_OPTIONS = [
      dict(action=BooleanOptionalAction,
           help="let SDR pages / rigctl clients change the rig mode")),
     ("--iaru-bandplan", "rig", "iaru_bandplan",
-     dict(choices=["off", "1", "2", "3"],
-          help="ignore frequencies from pages / programs outside the bands of this IARU region")),
+     dict(choices=["off", "1", "2", "3", "all"],
+          help="ignore frequencies from pages / programs outside the bands of this IARU region / all regions")),
     ("--iaru-margin", "rig", "iaru_margin_khz",
      dict(type=float, help="kHz still allowed outside the band edges (default 50)")),
     # servers
@@ -4391,8 +4398,8 @@ def main() -> int:
     IARU_REGION = parse_iaru_region(rsec.get("iaru_bandplan", "off"))
     IARU_MARGIN_HZ = parse_iaru_margin(rsec.get("iaru_margin_khz", "50"))
     if IARU_REGION:
-        LOG.info("[startup] frequencies outside the IARU region %d band plan are ignored "
-                 "(%g kHz allowed on the band edges)", IARU_REGION, IARU_MARGIN_HZ / 1000.0)
+        LOG.info("[startup] frequencies outside the %s are ignored "
+                 "(%g kHz allowed on the band edges)", iaru_plan_name(IARU_REGION), IARU_MARGIN_HZ / 1000.0)
     _Handler.backend_name = rig.name
     LOG.info("[startup] backend = %s (mode %s)", rig.name,
              "writable" if MODE_WRITABLE else "read-only")
