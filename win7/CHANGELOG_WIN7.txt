@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.36-win7.1  2026-12-22
+- same as 1.4.36: holding the SDR frequency during TX also works when OmniRig reports
+  TX late or not at all (FT8 "Fake It" on an FTDX-9000)
+
 1.4.35-win7.1  2026-12-22
 - same as 1.4.35: option to keep KiwiSDR / Web-888 pages active, no inactivity timeout
   (Settings > SDR / CW, [sdr] keep_alive = yes | no, default no)

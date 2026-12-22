@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.35  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.36  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.35.
+Control panel with built-in web browser for RRXP communicator 1.4.36.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -53,9 +53,10 @@ HOLD THE SDR FREQUENCY WHILE THE RIG TRANSMITS (new in 1.4.34)
 Settings > Rig connection, default no. For FT8 programs that move the rig during
 TX (WSJT-X: split "Fake It"): the SDR and RRXP pages stay on the receive
 frequency. The Dashboard and TMate2 still show the real rig frequency.
-In the DATA modes the pages follow the rig dial 1.5 s later, because the program
+In the DATA modes a move of exactly 500, 1000 or 1500 Hz (Fake It) is held for
+15 s, also when the TX state is missing. Otherwise the pages follow the rig dial 1.5 s later, because the program
 moves the rig just before TX starts. Tuning on a page itself is not delayed.
-At the first transmission the Log page shows "rig->TX, SDR and RRXP pages on ...".
+At every transmission the Log page shows "rig->TX on ..., SDR and RRXP pages on ...".
 A warning "no TX state from ..." means the rig or OmniRig rig file does not report TX.
 Not with the HRD backends (hrd, hrdip): they do not give the TX state.
 

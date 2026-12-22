@@ -1,7 +1,12 @@
-# RRXP Communicator – v1.4.35
+# RRXP Communicator – v1.4.36
 
-Huidige versie: **1.4.35** (Windows 7-editie 1.4.35-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.36** (Windows 7-editie 1.4.36-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.36
+- **SDR-frequentie vasthouden tijdens TX werkt nu ook op een drukke CAT-lijn**: de TX-status wordt bij Yaesu-rigs via
+  OmniRig rechtstreeks aan de rig gevraagd, en een "Fake It"-sprong (500, 1000 of 1500 Hz in een DATA-mode) wordt ook
+  zonder TX-status herkend. Zo'n sprong met de afstemknop volgen de SDR-pagina's pas na 15 s.
 
 ## Nieuw in 1.4.35
 - **KiwiSDR actief houden** (`[sdr] keep_alive = yes`, Settings > SDR / CW, standaard uit): KiwiSDR- en Web-888-pagina's

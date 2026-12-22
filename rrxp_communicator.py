@@ -207,11 +207,11 @@ def set_state(freq_khz=None, mode=None, tx=None, freq_b_khz=None, operator=False
         if isinstance(freq_khz, (int, float)) and freq_khz > 0:
             _state["freq_khz"] = round(freq_khz, 3)
             if SDR_HOLD_TX:
-                _sdr_view.note("freq_khz", _state["freq_khz"], operator)
+                _sdr_view.note("freq_khz", _state["freq_khz"], mode or _state["mode"], operator)
         if isinstance(freq_b_khz, (int, float)) and freq_b_khz > 0:
             _state["freq_b_khz"] = round(freq_b_khz, 3)
             if SDR_HOLD_TX:
-                _sdr_view.note("freq_b_khz", _state["freq_b_khz"], operator)
+                _sdr_view.note("freq_b_khz", _state["freq_b_khz"], mode or _state["mode"], operator)
         if isinstance(mode, str):
             _state["mode"] = mode.lower()
         if isinstance(tx, bool):
@@ -231,25 +231,33 @@ def get_state() -> dict:
 # rig, the Dashboard, TMate2 and programs on the rigctld port keep the real one.
 # --------------------------------------------------------------------------- #
 SDR_HOLD_TX = False
-SDR_TX_PRE_S = 1.5       # the move comes before the TX report (OmniRig polls every 0.5-0.75 s)
+SDR_TX_PRE_S = 1.5       # a change of the rig in a DATA mode waits this long: TX may follow
+SDR_FAKE_IT_S = 15.0     # ... and this long when it looks like "Fake It" (FT8 sends 13 s, listens 17 s)
+SDR_FAKE_IT_HZ = (500, 1000, 1500)       # WSJT-X moves the rig by a multiple of 500 Hz
 SDR_TX_POST_S = 2.5      # wait at most this long after TX for the rig to move back
 SDR_TX_STALE_S = 20.0    # no TX report for this long = not transmitting (lost link)
-SDR_DELAY_MODES = ("data-u", "data-l")   # only here a change of the rig waits SDR_TX_PRE_S
+SDR_DELAY_MODES = ("data-u", "data-l")
 SDR_RIG_SOURCES = ("rigctl", "n1mm")     # may pass on the move itself: treated like the rig
 _sdr_clock = time.monotonic
 
 
 class SdrView:
-    """What the SDR pages see of freq_khz / freq_b_khz. Call with _state_lock held."""
+    """What the SDR pages see of freq_khz / freq_b_khz. Call with _state_lock held.
+
+    The TX report can come seconds late or not at all (OmniRig on a busy CAT line),
+    so a "Fake It" move is also recognised by its size and held without it (1.4.36).
+    """
 
     def __init__(self):
-        self.hist: dict = {"freq_khz": [], "freq_b_khz": []}     # [(time, kHz)], newest last
+        # [(time seen, time to show, kHz)], newest last
+        self.hist: dict = {"freq_khz": [], "freq_b_khz": []}
         self.frozen: dict = {}
         self.tx, self.tx_ts, self.tx_end = False, None, 0.0
 
-    def _asof(self, key: str, t: float):
+    def _shown(self, key: str, now: float, seen_before: float = float("inf")):
         h = self.hist[key]
-        return next((khz for ts, khz in reversed(h) if ts <= t), h[0][1] if h else None)
+        return next((khz for seen, show, khz in reversed(h) if show <= now and seen <= seen_before),
+                    h[0][2] if h else None)
 
     def _update(self, now: float) -> None:
         if self.tx and now - self.tx_ts > SDR_TX_STALE_S:
@@ -257,22 +265,34 @@ class SdrView:
         if self.tx:
             return
         for key, khz in list(self.frozen.items()):
-            h = self.hist[key]
-            if now - self.tx_end >= SDR_TX_POST_S or abs(h[-1][1] - khz) < 0.0005:
+            last = self.hist[key][-1]
+            if now - self.tx_end >= SDR_TX_POST_S or abs(last[2] - khz) < 0.0005:
                 del self.frozen[key]
-                del h[:-1]
+                # moved before the end of TX and still waiting: maybe the TX report was wrong
+                wait = last[0] < self.tx_end and last[1] > now
+                self.hist[key][:] = [(last[0], last[0], khz), last] if wait else [(last[0], last[0], last[2])]
 
-    def note(self, key: str, khz: float, operator: bool) -> None:
+    def note(self, key: str, khz: float, mode, operator: bool) -> None:
         now, h = _sdr_clock(), self.hist[key]
         self._update(now)
-        if operator:                         # tuned on a page or dial: show it at once
-            h[:] = [(now, khz)]
+        if operator or not h:                # tuned on a page: show it at once
+            h[:] = [(now, now, khz)]
             if key in self.frozen:
                 self.frozen[key] = khz
-        elif not h or abs(h[-1][1] - khz) >= 0.0005:
-            h.append((now, khz))
-            while len(h) > 1 and h[1][0] <= now - SDR_TX_PRE_S:
-                h.pop(0)
+            return
+        if abs(h[-1][2] - khz) < 0.0005:
+            return
+        shown = self.frozen[key] if key in self.frozen else self._shown(key, now)
+        if abs(shown - khz) < 0.0005:        # moved back: forget what was waiting
+            h[:] = [(now, now, khz)]
+            return
+        delay = 0.0
+        if mode in SDR_DELAY_MODES:
+            move = abs(khz - shown) * 1000.0
+            delay = SDR_FAKE_IT_S if any(abs(move - x) <= 5 for x in SDR_FAKE_IT_HZ) else SDR_TX_PRE_S
+        h.append((now, now + delay, khz))
+        while len(h) > 1 and h[1][1] <= now and h[1][0] <= now - SDR_TX_PRE_S:
+            h.pop(0)
 
     def note_tx(self, on: bool) -> None:
         now = _sdr_clock()
@@ -280,17 +300,15 @@ class SdrView:
         if on and not self.tx:
             for key, h in self.hist.items():
                 if h and key not in self.frozen:
-                    self.frozen[key] = self._asof(key, now - SDR_TX_PRE_S)
+                    self.frozen[key] = self._shown(key, now, now - SDR_TX_PRE_S)
         elif self.tx and not on:
             self.tx_end = now
         self.tx, self.tx_ts = on, now
 
-    def value(self, key: str, mode):
+    def value(self, key: str):
         now = _sdr_clock()
         self._update(now)
-        if key in self.frozen:
-            return self.frozen[key]
-        return self._asof(key, now - (SDR_TX_PRE_S if mode in SDR_DELAY_MODES else 0.0))
+        return self.frozen[key] if key in self.frozen else self._shown(key, now)
 
 
 _sdr_view = SdrView()
@@ -302,7 +320,7 @@ def sdr_state() -> dict:
         st = dict(_state)
         if SDR_HOLD_TX:
             for key in ("freq_khz", "freq_b_khz"):
-                khz = _sdr_view.value(key, st["mode"])
+                khz = _sdr_view.value(key)
                 if khz is not None:
                     st[key] = khz
         return st
@@ -1430,6 +1448,7 @@ class OmniRigBackend:
             LOG.info("omnirig: Rig%d connected", self.rig_no)
         self._setup_fr_query()
         self._setup_md_query()
+        self._setup_tx_query()
 
     # ---- receive VFO from the rig (Yaesu FR; - 1.4.9) ----------------------------
     # FTDX-9000 CAT: FR0 main RX / sub off, FR1 main mute / sub off,
@@ -1496,6 +1515,39 @@ class OmniRigBackend:
         except Exception as exc:
             LOG.warning("omnirig: MD0; query not available (%s) - RTTY shows as DATA", exc)
 
+    # ---- TX state from the rig (Yaesu TX;, 1.4.36) -----------------------------
+    # OmniRig's own Tx missed most FT8 transmissions on an FTDX-9000: other programs'
+    # meter answers on the CAT line (TX2;RM07170;) make its rig file reject the answer.
+    TX_REPLY = re.compile(r"TX([012]);")
+    _tx_on = _tx_answered = False
+    _tx_next = _tx_sent = 0.0
+
+    def _setup_tx_query(self):
+        try:
+            rig_type = str(self.rig.RigType).upper()
+        except Exception:
+            rig_type = ""
+        if not SDR_HOLD_TX or not any(x in rig_type for x in self.MD_RIGS):
+            return
+        try:
+            self._ensure_events()
+            self._tx_on = True
+            LOG.info("omnirig: TX state read with TX; (sdr_hold_on_tx)")
+        except Exception as exc:
+            LOG.warning("omnirig: TX; query not available (%s) - TX state from OmniRig Tx", exc)
+
+    def _poll_tx_state(self):
+        """Ask TX; every 0.4 s, but never a second time while the answer is pending (max 2 s)."""
+        now = time.monotonic()
+        if not self._tx_on or now < self._tx_next or (self._tx_sent and now - self._tx_sent < 2.0):
+            return
+        self._tx_next, self._tx_sent = now + 0.4, now
+        try:
+            self.rig.SendCustomCommand("TX;", 4, ";")
+        except Exception as exc:
+            self._tx_on = self._tx_answered = False
+            LOG.warning("omnirig: TX; query stopped (%s) - TX state from OmniRig Tx", exc)
+
     def _send_md_query(self):
         try:
             self.rig.SendCustomCommand("MD0;", 5, ";")
@@ -1545,13 +1597,20 @@ class OmniRigBackend:
         if int(rig_number) != self.rig_no:
             return
         cmd = self._as_text(command)
+        if cmd.startswith("TX"):
+            self._tx_sent = 0.0
+            m = self.TX_REPLY.search(self._as_text(reply))
+            if m:
+                self._tx_answered = True
+                self._pending.append(("tx", m.group(1) != "0"))    # 1 = CAT TX, 2 = PTT / rig TX
+            return
         if cmd.startswith("MD0"):
             text = self._as_text(reply).strip()
             mode = self.MD_TO_MODE.get(text[3:4].upper()) if text.startswith("MD0") else None
             if mode:
                 self._md_mode, self._md_ts = mode, time.perf_counter()
-                if text != self._md_logged:
-                    self._md_logged = text
+                if text[:4] != self._md_logged:
+                    self._md_logged = text[:4]
                     LOG.info("omnirig: rig answers %s -> mode %s", text, mode.upper())
             return
         if not cmd.startswith("FR"):
@@ -1560,12 +1619,12 @@ class OmniRigBackend:
         rx = self.FR_RX.get(text[2:3]) if text.startswith("FR") else None
         if rx:
             self._fr_rx = rx
-            if text != self._fr_logged:
-                self._fr_logged = text
+            if text[:3] != self._fr_logged:
+                self._fr_logged = text[:3]
                 LOG.info("omnirig: rig answers %s -> receiving on VFO %s", text, "A+B" if rx == "AB" else rx)
 
     def _poll_fr(self):
-        if getattr(self, "_md_on", False) and not self._fr_on:
+        if (getattr(self, "_md_on", False) or self._tx_on) and not self._fr_on:
             try:
                 import pythoncom
                 pythoncom.PumpWaitingMessages()       # deliver MD0; replies
@@ -1587,6 +1646,7 @@ class OmniRigBackend:
     def close(self):
         self._fr_on = False
         self._md_on = False
+        self._tx_on = False
         self._omni_events = None
         self.rig = None
         self._omni = None
@@ -1649,7 +1709,7 @@ class OmniRigBackend:
             return
         raw = {n: self._prop(n) for n in self.RAW_PROPS}
         self._debug_raw(raw)
-        if SDR_HOLD_TX and raw["Tx"] in (self.PM_RX, self.PM_TX):
+        if SDR_HOLD_TX and not self._tx_answered and raw["Tx"] in (self.PM_RX, self.PM_TX):
             self._pending.append(("tx", raw["Tx"] == self.PM_TX))
         if not skip_a:
             hz = (raw["FreqA"] if ACTIVE_VFO == "A" else raw["FreqB"]) or raw["Freq"]
@@ -1677,6 +1737,7 @@ class OmniRigBackend:
             self._bad_modes = getattr(self, "_bad_modes", set()) | {raw["Mode"]}
             LOG.warning("omnirig: unknown Mode value 0x%08X (%s) - not used",
                         raw["Mode"], self._pm_name(raw["Mode"]))
+        self._poll_tx_state()
         self._poll_fr()
         rx = self._fr_rx or {self.PM_VFOAA: "A", self.PM_VFOAB: "A", self.PM_VFOBA: "B",
                              self.PM_VFOBB: "B", self.PM_VFOA: "A", self.PM_VFOB: "B"}.get(raw["Vfo"])
@@ -2781,7 +2842,6 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
     pending_hz = stale_hz = None
     pending_until = 0.0
     tx_check = time.monotonic() + 15.0 if SDR_HOLD_TX and rig.name not in ("hrd", "hrdip") else 0.0
-    tx_logged = False
 
     while not stop.is_set():
         # ---- queued writes (coalesced) --------------------------------------
@@ -2862,11 +2922,9 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
             if ev[0] == "tx":
                 changed = ev[1] != get_state()["tx"]
                 set_state(tx=ev[1])
-                if changed:           # INFO once, so the log shows that the TX state is read
-                    LOG.log(logging.INFO if ev[1] and not tx_logged else logging.DEBUG,
-                            "rig->%s, SDR and RRXP pages on %.3f kHz", "TX" if ev[1] else "RX",
-                            sdr_state().get("freq_khz") or 0)
-                    tx_logged = True
+                if changed:
+                    LOG.info("rig->%s on %.3f kHz, SDR and RRXP pages on %.3f kHz", "TX" if ev[1] else "RX",
+                             get_state().get("freq_khz") or 0, sdr_state().get("freq_khz") or 0)
                 continue
             if ev[0] == "txvfo":
                 set_tx_vfo(ev[1])
