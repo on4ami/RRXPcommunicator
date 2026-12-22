@@ -2,8 +2,9 @@ RRXP communicator - change log
 ==============================
 1.4.31  2026-12-22
 - New option "Ignore frequencies outside the IARU band plan" (Settings > Rig
-  connection, [rig] iaru_bandplan = off | 1 | 2 | 3, --iaru-bandplan). Choose
-  your IARU region (1 = Europe / Africa / Middle East): a request to tune the
+  connection, [rig] iaru_bandplan = off | 1 | 2 | 3 | all, --iaru-bandplan).
+  Choose your IARU region (1 = Europe / Africa / Middle East) or all = the
+  three regions together (40 m 7000-7300, 80 m 3500-4000 kHz): a request to tune the
   rig (VFO A or B) outside the amateur bands is then ignored, together with
   the mode that comes with it. Applies to the SDR and RRXP pages, DX spots,
   Dashboard tuning, rigctld programs and N1MM+; the dials of the rig, TMate2

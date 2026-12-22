@@ -6,6 +6,8 @@ Release date: 2026-12-22
 
 - New option in Settings > **Rig connection** (`[rig] iaru_bandplan`, command line `--iaru-bandplan`):
   `off` (default), or your IARU region `1` (Europe, Africa, Middle East), `2` (Americas) or `3` (Asia, Pacific).
+- `all` takes the three regions together: 160 m 1800-2000, 80 m 3500-4000 and 40 m 7000-7300 kHz as in region 2;
+  the other HF bands are the same in every region.
 - With a region chosen, a request to tune the rig (VFO A or B) outside the amateur bands is ignored, together with
   the mode that comes with it. An SDR page tuned to a broadcast station no longer takes the rig along.
 - 50 kHz below and above each band is still allowed (`iaru_margin_khz = 50`, Settings:

@@ -54,7 +54,9 @@ class Cases:
                                   (1, 5357, True), (1, 7200, True), (1, 7200.1, False), (1, 10000, False),
                                   (1, 14350, True), (1, 145500, True), (1, 147000, False),
                                   (2, 7250, True), (2, 3950, True), (3, 3850, True), (3, 3950, False),
-                                  (3, 7250, False)):
+                                  (3, 7250, False), ("all", 7300, True), ("all", 7300.1, False),
+                                  ("all", 4000, True), ("all", 1800, True), ("all", 70200, True),
+                                  ("all", 6000, False)):
             self.assertEqual(ok(int(khz * 1000), region), want, (region, khz))
 
     def test_margin_on_band_edges(self):
@@ -72,7 +74,8 @@ class Cases:
 
     def test_region_values(self):
         p = self.r.parse_iaru_region
-        self.assertEqual([p(v) for v in ("off", "", None, "no", "1", " 2 ", "3")], [0, 0, 0, 0, 1, 2, 3])
+        self.assertEqual([p(v) for v in ("off", "", None, "no", "1", " 2 ", "3", "ALL")],
+                         [0, 0, 0, 0, 1, 2, 3, "all"])
         with self.assertLogs("rrxp", "WARNING"):
             self.assertEqual(p("9"), 0)
 
@@ -88,6 +91,13 @@ class Cases:
         st = self.r.get_state()
         self.assertEqual((st["freq_khz"], st["freq_b_khz"]), (7066.0, 7080.0))
         self.assertTrue(self.r.request_active_freq(7_100_000, "http"))
+
+    def test_all_regions_with_margin_and_log(self):
+        self.r.IARU_REGION = "all"
+        self.assertTrue(self.r.request_active_freq(7_350_000, "http"))
+        with self.assertLogs("rrxp", "INFO") as cm:
+            self.assertIsNone(self.r.request_active_freq(7_350_100, "http"))
+        self.assertIn("all IARU regions", cm.output[0])
 
     def test_legacy_cluster_scale_is_normalized_first(self):
         self.assertTrue(self.r.request_active_freq(70_740_000_000, "ws-cat-1"))
