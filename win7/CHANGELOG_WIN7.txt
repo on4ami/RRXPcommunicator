@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.34-win7.1  2026-12-22
+- same as 1.4.34: option to hold the SDR / RRXP page frequency while the rig transmits
+  (Settings > Rig connection, [rig] sdr_hold_on_tx = yes | no, default no)
+
 1.4.33-win7.1  2026-12-22
 - same as 1.4.33: remote SDR pages take the rig frequency and mode first, then may tune
   the rig; DIGI-U / RTTY-U are USB and DIGI-L / RTTY-L are LSB (KiwiSDR went to AM in

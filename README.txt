@@ -1,4 +1,4 @@
-RRXP communicator 1.4.33
+RRXP communicator 1.4.34
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -69,6 +69,8 @@ INI (rrxp_communicator.ini in the install folder)
                iaru_bandplan = off | 1 | 2 | 3 | all: ignore requests to tune the rig
                outside the amateur bands of that IARU region, all = the three regions (default off)
                iaru_margin_khz = 50: kHz still allowed outside the band edges
+               sdr_hold_on_tx = yes | no: SDR / RRXP pages keep their frequency while the
+               rig transmits, for FT8 split "Fake It" (default no; not with hrd / hrdip)
   [tmate2]     enabled, step_hz, main_reverse / e1_reverse / e2_reverse
   [rc28]       Icom RC-28: enabled, tx / f1 / f2 button actions, reverse,
                acceleration, fine_divisor (see ICOM RC-28 below)

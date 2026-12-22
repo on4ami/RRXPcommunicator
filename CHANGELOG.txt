@@ -1,5 +1,18 @@
 RRXP communicator - change log
 ==============================
+1.4.34  2026-12-22
+- New option "Hold the SDR frequency while the rig transmits" (Settings > Rig
+  connection, [rig] sdr_hold_on_tx = yes | no, --sdr-hold-on-tx), default off.
+  FT8 programs with split "Fake It" move the rig just before TX and back just
+  after it; the SDR and RRXP pages (VFO A and B) now stay on the receive
+  frequency. To catch the move before TX, the pages follow a change of the rig
+  1.5 s later in the DATA modes, and after TX they wait up to 2.5 s for the
+  rig to move back. Tuning on a page is not delayed. The Dashboard, TMate2 and
+  programs on the rigctld port always get the real rig frequency.
+  The TX state is read with the backends omnirig, yaesu, kenwood, icom, icomtcp,
+  rigctld and opslog; not with hrd / hrdip. The log warns when it is missing.
+- OmniRig files FTDX-9000V2 / V5_safe: answer TX1; (keyed by CAT) also counts as TX.
+
 1.4.33  2026-12-22
 - Remote SDR pages (KiwiSDR, Web-888, WebSDR, OpenWebRX, UberSDR): the rig
   frequency and the rig mode are both set on the SDR first; only then can the

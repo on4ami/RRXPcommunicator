@@ -1,7 +1,12 @@
-# RRXP Communicator – v1.4.33
+# RRXP Communicator – v1.4.34
 
-Huidige versie: **1.4.33** (Windows 7-editie 1.4.33-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.34** (Windows 7-editie 1.4.34-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.34
+- **SDR-frequentie vasthouden tijdens TX** (`[rig] sdr_hold_on_tx = yes`, Settings > Rig connection, standaard uit):
+  zet een FT8-programma de rig tijdens het zenden tijdelijk op een andere frequentie (split "Fake It"), dan blijven de
+  SDR- en RRXP-pagina's op de ontvangstfrequentie. In DATA-modes volgen ze de rig 1,5 s later. Niet met de HRD-backends.
 
 ## Nieuw in 1.4.33
 - **Remote SDR volgt frequentie en mode van de rig**: een SDR-pagina (KiwiSDR, Web-888, WebSDR, OpenWebRX, UberSDR)
