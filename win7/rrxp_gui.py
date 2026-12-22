@@ -1821,6 +1821,9 @@ class Api:
                 data = json.loads(r.read().decode() or "{}")
         except Exception as exc:
             return {"ok": False, "msg": f"engine not reachable: {exc}"}
+        if isinstance(data, dict) and data.get("ignored") == "follow_only":
+            return {"ok": False, "ignored": True,
+                    "msg": "ignored: following OpsLog - tune in OpsLog or on the rig"}
         if isinstance(data, dict) and data.get("ignored") == "outside_bandplan":
             return {"ok": False, "ignored": True,
                     "msg": "ignored: outside the IARU band plan (Settings > Rig connection)"}

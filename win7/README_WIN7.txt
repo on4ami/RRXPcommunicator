@@ -1,6 +1,6 @@
-RRXP communicator 1.4.31-win7.1 - Windows 7 editie
+RRXP communicator 1.4.32-win7.1 - Windows 7 editie
 =================================================
-Gestripte build van RRXP communicator 1.4.31 die draait op Windows 7 SP1
+Gestripte build van RRXP communicator 1.4.32 die draait op Windows 7 SP1
 (32- en 64-bit). Dezelfde engine en dezelfde INI als de gewone versie;
 alleen wat op Windows 7 niet werkt is aangepast of afgeschermd.
 
@@ -29,7 +29,7 @@ WAT IS ER ANDERS IN DEZE EDITIE
 
 WAT BLIJFT WERKEN (getest onder Python 3.8)
   alle rig-backends (omnirig, hrd, hrdip, kenwood, yaesu, icom, icomtcp,
-  rigctld), TMate2, HTTP 8765 + userscript /install, rigctld 4532,
+  rigctld, opslog), TMate2, HTTP 8765 + userscript /install, rigctld 4532,
   CAT WebSocket /proxy + /cat/status + /spots op 4531 (25-256 gebruikers),
   N1MM+ UDP 12060, DX-cluster, [modemap], alle command-line opties.
 

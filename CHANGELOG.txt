@@ -1,5 +1,17 @@
 RRXP communicator - change log
 ==============================
+1.4.32  2026-12-22
+- New backend "opslog": follow the logger OpsLog, which holds the radio itself
+  (Settings > Rig connection > Backend, [rig] backend = opslog, --backend opslog).
+  Frequency, mode, split and transmit state come from OpsLog's outbound
+  connection "N1MM RadioInfo (freq + mode)" on UDP 12060 ([rig] opslog_port,
+  opslog_host, opslog_senders). Receive only: requests to tune from pages, DX
+  spots, rigctld programs, TMate2 and RC-28 are ignored and the log says so.
+  The engine starts without data and waits for the first packet; the N1MM+
+  receiver is switched off when it uses the same port.
+- RadioInfo with mode SSB (no sideband) is LSB below 10 MHz, except on 60 m;
+  it was always USB. Also applies to the N1MM+ receiver.
+
 1.4.31  2026-12-22
 - New option "Ignore frequencies outside the IARU band plan" (Settings > Rig
   connection, [rig] iaru_bandplan = off | 1 | 2 | 3 | all, --iaru-bandplan).

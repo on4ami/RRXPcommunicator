@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.31  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.32  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.31.
+Control panel with built-in web browser for RRXP communicator 1.4.32.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -24,6 +24,21 @@ PAGES
   Log        Live engine log, filter, follow, copy, save to file
   Tools      Port check, /spots test, effective settings, COM ports, docs,
              folders (program, INI, map tile cache)
+
+FOLLOW OPSLOG (new in 1.4.32)
+For a station where the logger OpsLog holds the radio. The communicator then
+needs no rig connection of its own: it follows OpsLog's frequency and mode.
+  1. OpsLog: Connections > Outbound > Add, service type "N1MM RadioInfo
+     (freq + mode)", destination IP 127.0.0.1, port 12060, enabled.
+  2. RRXP: Settings > Rig connection > Backend = opslog, Save & restart engine.
+  3. Change the frequency once: OpsLog only sends when something changes.
+     Until then the Dashboard shows "waiting for OpsLog".
+Split (TX frequency) and transmit state are followed too. It is receive only:
+SDR / RRXP pages, DX spots, the Dashboard, WSJT-X on port 4532, TMate2 and RC-28
+cannot tune the rig; tune in OpsLog or on the rig.
+OpsLog on another PC: OpsLog bind address 0.0.0.0 and that PC's IP address in
+"OpsLog allowed sender IPs". The N1MM+ receiver is switched off when it uses
+the same port.
 
 IGNORE FREQUENCIES OUTSIDE THE IARU BAND PLAN (new in 1.4.31)
 Settings > Rig connection: choose your IARU region (1 = Europe, Africa, Middle

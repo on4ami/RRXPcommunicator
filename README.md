@@ -1,7 +1,13 @@
-# RRXP Communicator – v1.4.31
+# RRXP Communicator – v1.4.32
 
-Huidige versie: **1.4.31** (Windows 7-editie 1.4.31-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.32** (Windows 7-editie 1.4.32-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.32
+- **OpsLog volgen** (`[rig] backend = opslog`, Settings > Rig connection > Backend): OpsLog houdt de radio vast en de
+  Communicator volgt frequentie, mode, split en TX via UDP 12060. In OpsLog: Connections > Outbound > Add,
+  service type **N1MM RadioInfo (freq + mode)**, bestemming 127.0.0.1, poort 12060. Enkel volgen: afstemmen doe je
+  in OpsLog of op de rig.
 
 ## Nieuw in 1.4.31
 - **Frequenties buiten het IARU-bandplan negeren** (`[rig] iaru_bandplan = off | 1 | 2 | 3 | all`, Settings > Rig connection):

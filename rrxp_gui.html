@@ -586,11 +586,14 @@ function mapTo(i){showPage('mappage');initMap().then(ok=>{if(!ok)return;setTimeo
 $('rxhf').addEventListener('change',drawMarkers);$('rxown').addEventListener('change',drawMarkers);$('rxq').addEventListener('input',()=>{clearTimeout(window._dm);window._dm=setTimeout(drawMarkers,400);});
 
 /* ---------------- settings ---------------- */
-const B=['hrd','hrdip','kenwood','yaesu','icom','icomtcp','omnirig','rigctld'];
+const B=['hrd','hrdip','kenwood','yaesu','icom','icomtcp','omnirig','rigctld','opslog'];
 const SERIAL=['hrd','kenwood','yaesu','icom'];
 const F=[
  {t:'Rig connection',s:'rig',f:[
-  ['backend','Backend','sel',B,'icomtcp = Icom LAN control (UDP/CI-V); hrdip = Ham Radio Deluxe IP server'],
+  ['backend','Backend','sel',B,'icomtcp = Icom LAN control (UDP/CI-V); hrdip = Ham Radio Deluxe IP server; opslog = follow the logger OpsLog (receive only)'],
+  ['opslog_port','OpsLog UDP port','num',null,'In OpsLog: Connections > Outbound > Add, service type N1MM RadioInfo (freq + mode), destination 127.0.0.1, this port (default 12060). RRXP follows OpsLog; you tune in OpsLog or on the rig.',['opslog']],
+  ['opslog_host','OpsLog bind address','txt',null,'127.0.0.1 = OpsLog on this PC; 0.0.0.0 = OpsLog on another PC',['opslog']],
+  ['opslog_senders','OpsLog allowed sender IPs','txt',null,'IP address of the OpsLog PC, space separated; empty = any sender',['opslog']],
   ['hrdip_addr','HRD IP server','txt',null,'HOST:PORT, default 127.0.0.1:7809',['hrdip']],
   ['hrdip_mode_dropdown','HRD mode dropdown','txt',null,'auto, or e.g. Main Mode (FTDX-9000)',['hrdip']],
   ['hrdip_radio','HRD radio','txt',null,'empty = current radio',['hrdip']],
