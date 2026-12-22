@@ -7,7 +7,8 @@ RRXP communicator - change log
   rig (VFO A or B) outside the amateur bands is then ignored, together with
   the mode that comes with it. Applies to the SDR and RRXP pages, DX spots,
   Dashboard tuning, rigctld programs and N1MM+; the dials of the rig, TMate2
-  and RC-28 are not limited. The log shows what was ignored, the GUI shows a
+  and RC-28 are not limited. 50 kHz below and above each band is still
+  allowed ([rig] iaru_margin_khz = 50, 0 = exact limits). The log shows what was ignored, the GUI shows a
   message. Default off: nothing changes until you choose a region.
 
 1.4.30  2026-12-19

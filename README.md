@@ -6,6 +6,7 @@ en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
 ## Nieuw in 1.4.31
 - **Frequenties buiten het IARU-bandplan negeren** (`[rig] iaru_bandplan = off | 1 | 2 | 3`, Settings > Rig connection):
   pagina's en programma's kunnen de rig dan niet meer buiten de amateurbanden van die IARU-regio zetten. Standaard uit.
+  Tot 50 kHz buiten de bandgrenzen blijft toegelaten (`iaru_margin_khz = 50`).
 
 ## Nieuw in 1.4.29
 - **Eén installer**: `RRXP_communicator_Setup_1.4.29.exe` installeert GUI, consoleprogramma, documentatie en

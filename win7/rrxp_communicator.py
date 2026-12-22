@@ -323,10 +323,11 @@ def normalize_client_frequency_hz(hz: int, source: str) -> int:
 # --------------------------------------------------------------------------- #
 # IARU band plan filter (1.4.31): [rig] iaru_bandplan = off | 1 | 2 | 3
 # When on, a request from a page or program to tune the rig outside the amateur
-# bands of that IARU region is ignored. The operator's own dials (rig, TMate2,
+# bands of that IARU region, plus iaru_margin_khz on each edge, is ignored. The operator's own dials (rig, TMate2,
 # RC-28) are never limited, and the rig's frequency is always shown as it is.
 # --------------------------------------------------------------------------- #
 IARU_REGION = 0                # 0 = off
+IARU_MARGIN_HZ = 50_000        # still allowed below and above each band ([rig] iaru_margin_khz)
 # Band limits in Hz (dial frequency), limits included. HF: the IARU band plans of
 # regions 1 (2020), 2 and 3 (R3-004); VHF and up: IARU R1 VHF Handbook, R3-004 and
 # the regional allocations in the IARU amateur services spectrum overview.
@@ -363,8 +364,20 @@ def parse_iaru_region(value) -> int:
     return 0
 
 
-def in_iaru_band(hz: int, region: int) -> bool:
-    return any(lo <= hz <= hi for lo, hi in IARU_BANDS[region])
+def parse_iaru_margin(value) -> int:
+    """[rig] iaru_margin_khz -> Hz; invalid or negative = 50 kHz with a warning."""
+    try:
+        khz = float(str(value).strip().replace(",", ".") or 50)
+        if 0 <= khz <= 1000:
+            return int(round(khz * 1000))
+    except ValueError:
+        pass
+    LOG.warning("[rig] iaru_margin_khz = %s invalid - using 50 (0-1000)", value)
+    return 50_000
+
+
+def in_iaru_band(hz: int, region: int, margin_hz: int = 0) -> bool:
+    return any(lo - margin_hz <= hz <= hi + margin_hz for lo, hi in IARU_BANDS[region])
 
 
 def bandplan_ignores(hz: int, source: str, cur_khz=None) -> bool:
@@ -372,7 +385,7 @@ def bandplan_ignores(hz: int, source: str, cur_khz=None) -> bool:
     the frequency the rig is on already (cur_khz)."""
     if not IARU_REGION:
         return False
-    if in_iaru_band(hz, IARU_REGION) or (
+    if in_iaru_band(hz, IARU_REGION, IARU_MARGIN_HZ) or (
             cur_khz is not None and abs(hz / 1000.0 - cur_khz) <= 0.010):
         _bandplan_ignoring.discard(source)
         return False
@@ -4211,6 +4224,8 @@ CLI_OPTIONS = [
     ("--iaru-bandplan", "rig", "iaru_bandplan",
      dict(choices=["off", "1", "2", "3"],
           help="ignore frequencies from pages / programs outside the bands of this IARU region")),
+    ("--iaru-margin", "rig", "iaru_margin_khz",
+     dict(type=float, help="kHz still allowed outside the band edges (default 50)")),
     # servers
     ("--http-port", "http", "port", dict(type=int)),
     ("--rigctld", "rigctld", "enabled", dict(action=BooleanOptionalAction)),
@@ -4346,7 +4361,7 @@ def show_config(cfg: configparser.ConfigParser, source: Optional[Path]) -> None:
 
 
 def main() -> int:
-    global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE, IARU_REGION
+    global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE, IARU_REGION, IARU_MARGIN_HZ
 
     args = build_arg_parser().parse_args()
     logging.basicConfig(
@@ -4374,8 +4389,10 @@ def main() -> int:
     MODE_WRITABLE = bool(rig.mode_writable)
     ACCEPT_CLIENT_MODE = rsec.getboolean("accept_client_mode", True)
     IARU_REGION = parse_iaru_region(rsec.get("iaru_bandplan", "off"))
+    IARU_MARGIN_HZ = parse_iaru_margin(rsec.get("iaru_margin_khz", "50"))
     if IARU_REGION:
-        LOG.info("[startup] frequencies outside the IARU region %d band plan are ignored", IARU_REGION)
+        LOG.info("[startup] frequencies outside the IARU region %d band plan are ignored "
+                 "(%g kHz allowed on the band edges)", IARU_REGION, IARU_MARGIN_HZ / 1000.0)
     _Handler.backend_name = rig.name
     LOG.info("[startup] backend = %s (mode %s)", rig.name,
              "writable" if MODE_WRITABLE else "read-only")

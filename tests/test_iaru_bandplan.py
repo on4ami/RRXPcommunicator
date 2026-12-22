@@ -36,7 +36,7 @@ class Cases:
     def setUp(self):
         self.r = r = self.mod
         r.IARU_REGION, r.MODE_WRITABLE, r.ACCEPT_CLIENT_MODE, r.ACTIVE_VFO = 1, True, True, "A"
-        r.CW_OFFSET_EN = False
+        r.CW_OFFSET_EN, r.IARU_MARGIN_HZ = False, 50_000
         r._bandplan_ignoring.clear()
         r.set_state(freq_khz=7066.0, freq_b_khz=7080.0, mode="lsb")
         self.drain()
@@ -56,6 +56,19 @@ class Cases:
                                   (2, 7250, True), (2, 3950, True), (3, 3850, True), (3, 3950, False),
                                   (3, 7250, False)):
             self.assertEqual(ok(int(khz * 1000), region), want, (region, khz))
+
+    def test_margin_on_band_edges(self):
+        for margin, khz, want in ((50_000, 6950, True), (50_000, 6949.9, False), (50_000, 7250, True),
+                                  (50_000, 7250.1, False), (0, 7200.1, False), (0, 7000, True)):
+            self.r.IARU_MARGIN_HZ = margin
+            self.assertEqual(not self.r.bandplan_ignores(int(khz * 1000), "http"), want, (margin, khz))
+
+    def test_margin_values(self):
+        p = self.r.parse_iaru_margin
+        self.assertEqual([p(v) for v in ("50", "0", "", "12,5", "10.0")], [50_000, 0, 50_000, 12_500, 10_000])
+        for bad in ("abc", "-5", "nan"):
+            with self.assertLogs("rrxp", "WARNING"):
+                self.assertEqual(p(bad), 50_000)
 
     def test_region_values(self):
         p = self.r.parse_iaru_region
@@ -141,6 +154,7 @@ class Cases:
         base = Path(self.r.__file__).parent
         for n in ("rrxp_communicator.default.ini", "rrxp_communicator.example.ini"):
             self.assertIn("\niaru_bandplan = off\n", (base / n).read_text(encoding="utf-8-sig"))
+            self.assertIn("\niaru_margin_khz = 50\n", (base / n).read_text(encoding="utf-8-sig"))
         self.assertIn("'iaru_bandplan'", (base / "rrxp_gui.html").read_text(encoding="utf-8-sig"))
 
 

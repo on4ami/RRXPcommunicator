@@ -2,7 +2,8 @@ RRXP communicator - Windows 7 edition - change log
 ===================================================
 1.4.31-win7.1  2026-12-22
 - same as 1.4.31: option to ignore frequencies outside the IARU band plan
-  (Settings > Rig connection, [rig] iaru_bandplan = off | 1 | 2 | 3, default off)
+  (Settings > Rig connection, [rig] iaru_bandplan = off | 1 | 2 | 3, default off;
+  iaru_margin_khz = 50: kHz still allowed on the band edges)
 
 1.4.30-win7.1  2026-12-19
 - same as 1.4.30: rotctld connections no longer flood the log (first connection per
