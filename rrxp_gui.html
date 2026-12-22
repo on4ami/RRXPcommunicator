@@ -395,10 +395,11 @@ function updVfos(s){const act=(s.vfo||'A').toUpperCase();actVfo=act;
 const vfoModes={};
 // rig mode names as on the radio (1.4.17): RTTY = RTTY-LSB, RTTY-R = RTTY-USB, DATA = PKT
 const MODE_LBL={'RTTY':'RTTY-L','RTTY-R':'RTTY-U','DATA-U':'PKT-U','DATA-L':'PKT-L'};
+async function bandQsy(khz){const r=await API.set_frequency(khz);if(!r.ok)toast(r.msg);}
 async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
 async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
 const BANDS=[['160',1840],['80',3650],['60',5357],['40',7066],['30',10120],['20',14200],['17',18120],['15',21200],['12',24940],['10',28500]];
-$('bands').innerHTML=BANDS.map(b=>`<button class="btn sec" onclick="API.set_frequency(${b[1]})">${b[0]}m</button>`).join('');
+$('bands').innerHTML=BANDS.map(b=>`<button class="btn sec" onclick="bandQsy(${b[1]})">${b[0]}m</button>`).join('');
 function fmtFreq(k){if(k==null)return '--.---.---';const hz=Math.round(k*1000).toString().padStart(7,'0');
   return hz.slice(0,-6).replace(/^0+(?=\d)/,'')+'.'+hz.slice(-6,-3)+'.'+hz.slice(-3);}
 async function status(){
@@ -619,6 +620,8 @@ const F=[
   ['rigctld_start','Start rigctld command','txt',null,'empty = start rigctld yourself',['rigctld']],
   ['active_vfo','Active VFO','sel',['A','B']],
   ['accept_client_mode','SDR pages may change mode (RRXP pages always can)','yn'],
+  ['iaru_bandplan','Ignore frequencies outside the IARU band plan','sel',['off','1','2','3'],'1 / 2 / 3 = your IARU region (1 = Europe, Africa, Middle East; 2 = Americas; 3 = Asia, Pacific): SDR / RRXP pages, DX spots, WSJT-X, N1MM+ and loggers cannot tune the rig outside the amateur bands. The dials of the rig, TMate2 and RC-28 are not limited.'],
+  ['iaru_margin_khz','Allowed outside the band edges (kHz)','num',null,'default 50: with region 1, 40 m is 6950-7250 kHz; 0 = exact band limits'],
   ['write_hold','Write hold (s)','num',null,'increase when the frequency jumps back'],
  ]},
  {t:'TMate2',s:'tmate2',f:[

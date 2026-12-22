@@ -1818,9 +1818,13 @@ class Api:
             req = urllib.request.Request(url, data=json.dumps(payload).encode(),
                                          headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=1.5) as r:
-                return {"ok": True, "data": json.loads(r.read().decode() or "{}")}
+                data = json.loads(r.read().decode() or "{}")
         except Exception as exc:
             return {"ok": False, "msg": f"engine not reachable: {exc}"}
+        if isinstance(data, dict) and data.get("ignored") == "outside_bandplan":
+            return {"ok": False, "ignored": True,
+                    "msg": "ignored: outside the IARU band plan (Settings > Rig connection)"}
+        return {"ok": True, "data": data}
 
     def set_frequency(self, khz):
         try:
@@ -1836,7 +1840,7 @@ class Api:
         except ValueError:
             return {"ok": False, "msg": "invalid frequency"}
         r = self._post("/set2", {"freq_khz": khz})
-        if not r.get("ok"):
+        if not r.get("ok") and not r.get("ignored"):
             r["msg"] = r.get("msg", "") + " (engine 1.1.17 or newer needed)"
         return r
 

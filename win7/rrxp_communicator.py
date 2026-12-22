@@ -320,10 +320,91 @@ def normalize_client_frequency_hz(hz: int, source: str) -> int:
     return hz
 
 
-def request_active_freq(hz: int, source: str) -> bool:
-    """Queue a VFO write unless it is just an echo of the current value."""
+# --------------------------------------------------------------------------- #
+# IARU band plan filter (1.4.31): [rig] iaru_bandplan = off | 1 | 2 | 3
+# When on, a request from a page or program to tune the rig outside the amateur
+# bands of that IARU region, plus iaru_margin_khz on each edge, is ignored. The operator's own dials (rig, TMate2,
+# RC-28) are never limited, and the rig's frequency is always shown as it is.
+# --------------------------------------------------------------------------- #
+IARU_REGION = 0                # 0 = off
+IARU_MARGIN_HZ = 50_000        # still allowed below and above each band ([rig] iaru_margin_khz)
+# Band limits in Hz (dial frequency), limits included. HF: the IARU band plans of
+# regions 1 (2020), 2 and 3 (R3-004); VHF and up: IARU R1 VHF Handbook, R3-004 and
+# the regional allocations in the IARU amateur services spectrum overview.
+_IARU_COMMON = ((135_700, 137_800), (472_000, 479_000), (5_351_500, 5_366_500),
+                (10_100_000, 10_150_000), (14_000_000, 14_350_000), (18_068_000, 18_168_000),
+                (21_000_000, 21_450_000), (24_890_000, 24_990_000), (28_000_000, 29_700_000),
+                (50_000_000, 54_000_000), (1_240_000_000, 1_300_000_000),
+                (2_300_000_000, 2_450_000_000))
+IARU_BANDS = {
+    1: _IARU_COMMON + ((1_810_000, 2_000_000), (3_500_000, 3_800_000), (7_000_000, 7_200_000),
+                       (70_000_000, 70_500_000), (144_000_000, 146_000_000),
+                       (430_000_000, 440_000_000), (3_400_000_000, 3_475_000_000),
+                       (5_650_000_000, 5_850_000_000)),
+    2: _IARU_COMMON + ((1_800_000, 2_000_000), (3_500_000, 4_000_000), (7_000_000, 7_300_000),
+                       (144_000_000, 148_000_000), (220_000_000, 225_000_000),
+                       (420_000_000, 450_000_000), (902_000_000, 928_000_000),
+                       (3_300_000_000, 3_500_000_000), (5_650_000_000, 5_925_000_000)),
+    3: _IARU_COMMON + ((1_800_000, 2_000_000), (3_500_000, 3_900_000), (7_000_000, 7_200_000),
+                       (144_000_000, 148_000_000), (430_000_000, 440_000_000),
+                       (3_300_000_000, 3_500_000_000), (5_650_000_000, 5_925_000_000)),
+}
+BANDPLAN_MODE_SKIP_S = 1.0     # rigctl: F and M come as two commands
+_bandplan_ignoring: set = set()    # sources whose last request was ignored (log once)
+
+
+def parse_iaru_region(value) -> int:
+    """'off' -> 0, '1' / '2' / '3' -> region; anything else is off with a warning."""
+    v = str(value or "").strip().lower()
+    if v in ("", "off", "no", "false", "0"):
+        return 0
+    if v in ("1", "2", "3"):
+        return int(v)
+    LOG.warning("[rig] iaru_bandplan = %s unknown - using off (choices: off 1 2 3)", value)
+    return 0
+
+
+def parse_iaru_margin(value) -> int:
+    """[rig] iaru_margin_khz -> Hz; invalid or negative = 50 kHz with a warning."""
+    try:
+        khz = float(str(value).strip().replace(",", ".") or 50)
+        if 0 <= khz <= 1000:
+            return int(round(khz * 1000))
+    except ValueError:
+        pass
+    LOG.warning("[rig] iaru_margin_khz = %s invalid - using 50 (0-1000)", value)
+    return 50_000
+
+
+def in_iaru_band(hz: int, region: int, margin_hz: int = 0) -> bool:
+    return any(lo - margin_hz <= hz <= hi + margin_hz for lo, hi in IARU_BANDS[region])
+
+
+def bandplan_ignores(hz: int, source: str, cur_khz=None) -> bool:
+    """True when a client request must be ignored: outside the IARU bands and not
+    the frequency the rig is on already (cur_khz)."""
+    if not IARU_REGION:
+        return False
+    if in_iaru_band(hz, IARU_REGION, IARU_MARGIN_HZ) or (
+            cur_khz is not None and abs(hz / 1000.0 - cur_khz) <= 0.010):
+        _bandplan_ignoring.discard(source)
+        return False
+    # one INFO line per excursion: a tuning SDR posts many frequencies
+    first = source not in _bandplan_ignoring
+    _bandplan_ignoring.add(source)
+    LOG.log(logging.INFO if first else logging.DEBUG,
+            "%s: %.3f kHz ignored - outside the IARU region %d band plan",
+            source, hz / 1000.0, IARU_REGION)
+    return True
+
+
+def request_active_freq(hz: int, source: str) -> Optional[bool]:
+    """Queue a VFO write unless it is just an echo of the current value (False)
+    or ignored because it is outside the IARU band plan (None)."""
     hz = normalize_client_frequency_hz(hz, source)
     cur = get_state().get("freq_khz")
+    if bandplan_ignores(hz, source, cur):
+        return None
     if cur is not None and abs(hz / 1000.0 - cur) <= 0.010:   # <=10 Hz: echo
         return False
     prev_hz = int(round(cur * 1000)) if cur else None
@@ -367,10 +448,13 @@ def freq2_payload() -> dict:
     return {"freq_khz": st.get("freq_b_khz"), "mode": st.get("mode"), "vfo": opposite_vfo()}
 
 
-def request_opposite_freq(hz: int, source: str) -> bool:
-    """Queue an absolute write to the 2nd VFO unless it is an echo."""
+def request_opposite_freq(hz: int, source: str) -> Optional[bool]:
+    """Queue an absolute write to the 2nd VFO unless it is an echo (False) or
+    ignored because it is outside the IARU band plan (None)."""
     hz = normalize_client_frequency_hz(hz, source)
     cur = get_state().get("freq_b_khz")
+    if bandplan_ignores(hz, source, cur):
+        return None
     if cur is not None and abs(hz / 1000.0 - cur) <= 0.010:
         return False
     set_state(freq_b_khz=hz / 1000.0)
@@ -2879,8 +2963,11 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             return
-        request_opposite_freq(int(round(khz * 1000)), "http2")
-        self._out(vfo_payload())
+        ignored = request_opposite_freq(int(round(khz * 1000)), "http2") is None
+        out = vfo_payload()
+        if ignored:
+            out["ignored"] = "outside_bandplan"
+        self._out(out)
 
     def do_POST(self):
         if urlparse(self.path).path == "/set2":
@@ -2897,6 +2984,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path.startswith("/set"):
             f = payload.get("freq_khz")
             m = payload.get("mode")
+            ignored = False
             if isinstance(f, (int, float)) and f > 0:
                 use_mode = sdr_mode(m) if isinstance(m, str) \
                     else sdr_mode(get_state()["mode"])
@@ -2904,8 +2992,10 @@ class _Handler(BaseHTTPRequestHandler):
                     LOG.debug("ignored legacy browser CW feedback %.3f kHz (offset disabled)", f)
                 else:
                     carrier = f - cw_offset_hz(use_mode) / 1000.0
-                    request_active_freq(int(round(carrier * 1000)), "http")
-            if isinstance(m, str) and payload.get("source") == "gui":
+                    ignored = request_active_freq(int(round(carrier * 1000)), "http") is None
+            if ignored:
+                pass        # the mode belongs to the ignored frequency (e.g. AM broadcast)
+            elif isinstance(m, str) and payload.get("source") == "gui":
                 # Dashboard mode button (1.4.16): an explicit choice, any rig mode
                 # (also RTTY and PKT/DATA-U), never treated as an SDR echo.
                 if m.lower() in MODE_NAMES:
@@ -2914,7 +3004,10 @@ class _Handler(BaseHTTPRequestHandler):
                 internal = SDR_TO_INTERNAL.get(m.lower())
                 if internal:
                     request_mode(internal, "http")
-            self._out(get_state())
+            out = get_state()
+            if ignored:
+                out["ignored"] = "outside_bandplan"
+            self._out(out)
         elif path.startswith("/config"):
             wv = payload.get("write_vfo") or payload.get("active_vfo")
             if isinstance(wv, str) and wv.upper() in ("A", "B"):
@@ -2976,6 +3069,7 @@ class Rigctl:
     def __init__(self, allow_ptt: bool = False, source: str = "rigctl"):
         self.allow_ptt = allow_ptt
         self.source = source
+        self._skip_mode_until = 0.0    # after an ignored F: the M that belongs to it
 
     @staticmethod
     def _freq_hz() -> int:
@@ -3051,7 +3145,9 @@ class Rigctl:
                 if other:
                     request_opposite_freq(int(float(args[0])), self.source)
                 else:
-                    request_active_freq(int(float(args[0])), self.source)
+                    ignored = request_active_freq(int(float(args[0])), self.source) is None
+                    self._skip_mode_until = time.monotonic() + BANDPLAN_MODE_SKIP_S if ignored else 0.0
+                # an ignored frequency also gets RPRT 0: an error would stop WSJT-X
                 return RPRT_OK
             if cmd == "m":
                 m = self._mode()
@@ -3060,6 +3156,10 @@ class Rigctl:
                 m = FROM_HAMLIB.get(args[0].upper())
                 if m is None:
                     return RPRT_EINVAL
+                if time.monotonic() < self._skip_mode_until:
+                    RLOG.debug("%s: mode %s ignored (frequency outside the band plan)",
+                               self.source, m.upper())
+                    return RPRT_OK
                 # 1.4.21: an RRXP page (CAT WebSocket, ws-cat-N) is the operator's own
                 # choice and always reaches the rig, like the GUI mode buttons.
                 # accept_client_mode only gates SDR programs on the rigctld port.
@@ -3861,15 +3961,16 @@ class N1MMUdpService:
 
         hz, mode = info.get("freq_hz"), info.get("mode")
         if selected:
+            ignored = False
             if self.control_frequency and hz:
-                request_active_freq(hz, "n1mm")
+                ignored = request_active_freq(hz, "n1mm") is None
             elif hz:
                 set_state(freq_khz=hz / 1000.0)
 
             if info.get("mode_raw") and mode is None and info["mode_raw"] not in self._bad_modes:
                 self._bad_modes.add(info["mode_raw"])
                 LOG.warning("N1MM+ mode %r is not mapped - frequency still accepted", info["mode_raw"])
-            if mode:
+            if mode and not ignored:
                 if self.control_mode and ACCEPT_CLIENT_MODE:
                     request_mode(mode, "n1mm")
                 else:
@@ -4120,6 +4221,11 @@ CLI_OPTIONS = [
     ("--client-mode", "rig", "accept_client_mode",
      dict(action=BooleanOptionalAction,
           help="let SDR pages / rigctl clients change the rig mode")),
+    ("--iaru-bandplan", "rig", "iaru_bandplan",
+     dict(choices=["off", "1", "2", "3"],
+          help="ignore frequencies from pages / programs outside the bands of this IARU region")),
+    ("--iaru-margin", "rig", "iaru_margin_khz",
+     dict(type=float, help="kHz still allowed outside the band edges (default 50)")),
     # servers
     ("--http-port", "http", "port", dict(type=int)),
     ("--rigctld", "rigctld", "enabled", dict(action=BooleanOptionalAction)),
@@ -4255,7 +4361,7 @@ def show_config(cfg: configparser.ConfigParser, source: Optional[Path]) -> None:
 
 
 def main() -> int:
-    global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE
+    global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE, IARU_REGION, IARU_MARGIN_HZ
 
     args = build_arg_parser().parse_args()
     logging.basicConfig(
@@ -4282,6 +4388,11 @@ def main() -> int:
         ACTIVE_VFO = "A"
     MODE_WRITABLE = bool(rig.mode_writable)
     ACCEPT_CLIENT_MODE = rsec.getboolean("accept_client_mode", True)
+    IARU_REGION = parse_iaru_region(rsec.get("iaru_bandplan", "off"))
+    IARU_MARGIN_HZ = parse_iaru_margin(rsec.get("iaru_margin_khz", "50"))
+    if IARU_REGION:
+        LOG.info("[startup] frequencies outside the IARU region %d band plan are ignored "
+                 "(%g kHz allowed on the band edges)", IARU_REGION, IARU_MARGIN_HZ / 1000.0)
     _Handler.backend_name = rig.name
     LOG.info("[startup] backend = %s (mode %s)", rig.name,
              "writable" if MODE_WRITABLE else "read-only")

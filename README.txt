@@ -1,4 +1,4 @@
-RRXP communicator 1.4.30
+RRXP communicator 1.4.31
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -63,6 +63,9 @@ INSTALL ON A TARGET PC (no Python needed)
 
 INI (rrxp_communicator.ini in the install folder)
   [rig]        backend = omnirig | hrdip | hrd | kenwood | yaesu | icom | icomtcp | rigctld
+               iaru_bandplan = off | 1 | 2 | 3: ignore requests to tune the rig
+               outside the amateur bands of that IARU region (default off)
+               iaru_margin_khz = 50: kHz still allowed outside the band edges
   [tmate2]     enabled, step_hz, main_reverse / e1_reverse / e2_reverse
   [rc28]       Icom RC-28: enabled, tx / f1 / f2 button actions, reverse,
                acceleration, fine_divisor (see ICOM RC-28 below)

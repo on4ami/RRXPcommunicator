@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.30  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.31  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.30.
+Control panel with built-in web browser for RRXP communicator 1.4.31.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -24,6 +24,18 @@ PAGES
   Log        Live engine log, filter, follow, copy, save to file
   Tools      Port check, /spots test, effective settings, COM ports, docs,
              folders (program, INI, map tile cache)
+
+IGNORE FREQUENCIES OUTSIDE THE IARU BAND PLAN (new in 1.4.31)
+Settings > Rig connection: choose your IARU region (1 = Europe, Africa, Middle
+East; 2 = Americas; 3 = Asia, Pacific), Save settings and restart the engine.
+SDR / RRXP pages, DX spots, the Dashboard and programs (WSJT-X, N1MM+, loggers)
+can then no longer tune the rig outside the amateur bands; the request and its
+mode are ignored and the Log page shows it. The dials of the rig, TMate2 and
+RC-28 are not limited. off (default) = no limit.
+50 kHz below and above each band is still allowed; change it with "Allowed
+outside the band edges (kHz)", 0 = exact limits.
+Region 1 HF: 1810-2000, 3500-3800, 5351.5-5366.5, 7000-7200, 10100-10150,
+14000-14350, 18068-18168, 21000-21450, 24890-24990, 28000-29700 kHz.
 
 WINKEYER ON THE RRXPV2 PAGE (new in 1.4.3)
 The built-in browser forgets the Web Serial (COM port) permission at every
