@@ -1,4 +1,4 @@
-RRXP communicator 1.4.36-win7.1 - Windows 7 editie
+RRXP communicator 1.4.37-win7.1 - Windows 7 editie
 =================================================
 Gestripte build van RRXP communicator 1.4.36 die draait op Windows 7 SP1
 (32- en 64-bit). Dezelfde engine en dezelfde INI als de gewone versie;
