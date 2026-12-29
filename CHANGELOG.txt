@@ -1,5 +1,13 @@
 RRXP communicator - change log
 ==============================
+1.4.37  2026-12-29
+- Built-in browser: zooming with the mouse wheel now needs Ctrl+Shift; plain
+  Ctrl + wheel no longer zooms (it scrolls the page). Ctrl + / Ctrl - / Ctrl 0
+  are unchanged, and the zoom level is still remembered per site. WebView2's
+  own wheel zoom (IsZoomControlEnabled) is turned off; a small script sends
+  Ctrl+Shift+wheel steps to the GUI, which zooms in the same steps as the keys.
+  Inside an embedded frame (iframe) of a page Ctrl+Shift+wheel does not zoom.
+
 1.4.36  2026-12-22
 - Hold the SDR frequency while the rig transmits ([rig] sdr_hold_on_tx): the SDR
   still moved with FT8 on an FTDX-9000 through OmniRig, because the TX state came

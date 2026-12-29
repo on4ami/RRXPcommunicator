@@ -5,7 +5,8 @@ from pathlib import Path
 
 SRC = (Path(__file__).resolve().parent.parent / "rrxp_gui.py").read_text(encoding="utf-8-sig")
 NAMES = {"ZOOM_LEVELS", "_ZOOM_IN_KEYS", "_ZOOM_OUT_KEYS", "_ZOOM_RESET_KEYS",
-         "valid_zoom", "next_zoom", "zoom_key_direction"}
+         "valid_zoom", "next_zoom", "zoom_key_direction",
+         "ZOOM_WHEEL_NODE", "ZOOM_WHEEL_JS", "zoom_message_direction"}
 
 
 def _load():
@@ -13,7 +14,7 @@ def _load():
     body = [n for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in NAMES)
             or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in NAMES for t in n.targets))]
-    ns = {}
+    ns = {"json": __import__("json")}
     exec(compile(ast.Module(body=body, type_ignores=[]), "rrxp_gui.py", "exec"), ns)
     return ns
 
@@ -52,9 +53,32 @@ class BrowserZoomTests(unittest.TestCase):
         self.assertEqual(v(9), 5.0)
         self.assertEqual(v(1.25), 1.25)
 
+    def test_wheel_messages(self):
+        import json
+        d = Z["zoom_message_direction"]
+        node = Z["ZOOM_WHEEL_NODE"]
+
+        def msg(n):
+            return json.dumps(["pywebviewEventHandler",
+                               json.dumps({"event": {"type": "rrxp-zoom"}, "nodeId": n}), "0"])
+        self.assertEqual(d(msg(node + "in")), 1)
+        self.assertEqual(d(msg(node + "out")), -1)
+        self.assertIsNone(d(msg("someNode")))
+        self.assertIsNone(d('"FilesDropped"'))
+        self.assertIsNone(d("not json"))
+        self.assertIsNone(d(json.dumps(["other", "{}", "0"])))
+
+    def test_wheel_script_needs_ctrl_and_shift(self):
+        js = Z["ZOOM_WHEEL_JS"]
+        self.assertIn("!e.ctrlKey || !e.shiftKey || e.altKey", js)
+        self.assertIn(Z["ZOOM_WHEEL_NODE"], js)
+        self.assertNotIn("%NODE%", js)
+
     def test_wired_into_browser_windows(self):
         self.assertIn("zoom_key=self._browser_zoom_key(url)", SRC)
         self.assertIn("control.ZoomFactorChanged += on_zoom", SRC)
+        self.assertIn("core.Settings.IsZoomControlEnabled = False", SRC)
+        self.assertIn("core.AddScriptToExecuteOnDocumentCreatedAsync(ZOOM_WHEEL_JS)", SRC)
 
 
 if __name__ == "__main__":

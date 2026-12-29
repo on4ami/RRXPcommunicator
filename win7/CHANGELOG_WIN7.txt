@@ -1,5 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.37-win7.1  2026-12-29
+- same as 1.4.37: zoom in the built-in browser with Ctrl+Shift+mouse wheel instead of Ctrl+mouse wheel
+
 1.4.36-win7.1  2026-12-22
 - same as 1.4.36: holding the SDR frequency during TX also works when OmniRig reports
   TX late or not at all (FT8 "Fake It" on an FTDX-9000)

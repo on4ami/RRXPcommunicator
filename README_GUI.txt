@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.36  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.37  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.36.
+Control panel with built-in web browser for RRXP communicator 1.4.37.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -101,7 +101,8 @@ then reopen the page). Only in the built-in browser, not in Chrome/Edge.
 
 ZOOM IN THE BUILT-IN BROWSER (new in 1.4.20)
 Ctrl + and Ctrl - (also on the numeric keypad) zoom a browser window in and
-out, Ctrl 0 goes back to 100 %, Ctrl + mouse wheel zooms too. The zoom level
+out, Ctrl 0 goes back to 100 %. With the mouse: Ctrl + Shift + wheel (since
+1.4.37; Ctrl + wheel alone no longer zooms, it scrolls). The zoom level
 is remembered per site and used again the next time that site is opened.
 
 HARD REFRESH IN THE BUILT-IN BROWSER (new in 1.4.22)

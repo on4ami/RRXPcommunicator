@@ -422,8 +422,11 @@ def validate_window_geometry(geometry: dict | None, default=(100, 80, 1400, 900)
 # Zoom in the built-in browser windows (1.4.20)
 # --------------------------------------------------------------------------- #
 # pywebview turns the WebView2 browser accelerator keys off (outside --devtools),
-# and that also blocks Ctrl+/Ctrl-. Ctrl+mouse wheel still works. The keys are
-# handled here instead, and the zoom level is remembered per site.
+# and that also blocks Ctrl+/Ctrl-. The keys are handled here instead, and the
+# zoom level is remembered per site.
+# Mouse wheel (1.4.37): Ctrl+Shift+wheel zooms; plain Ctrl+wheel no longer does
+# (IsZoomControlEnabled off). ZOOM_WHEEL_JS posts each wheel step as a message
+# that pywebview's own message handler ignores (unknown DOM node id).
 ZOOM_LEVELS = (0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75,
                2.0, 2.5, 3.0, 4.0, 5.0)
 _ZOOM_IN_KEYS = (187, 107)      # Keys.Oemplus ('=' / '+'), Keys.Add (numpad +)
@@ -450,6 +453,45 @@ def next_zoom(current, direction: int) -> float:
     if direction > 0:
         return next((z for z in ZOOM_LEVELS if z > cur + 0.005), ZOOM_LEVELS[-1])
     return next((z for z in reversed(ZOOM_LEVELS) if z < cur - 0.005), ZOOM_LEVELS[0])
+
+
+ZOOM_WHEEL_NODE = "__rrxp_zoom__"
+ZOOM_WHEEL_JS = r"""
+(function () {
+  if (window.__rrxpZoomWheel) return;
+  window.__rrxpZoomWheel = true;
+  var wv = window.chrome && window.chrome.webview;
+  if (!wv || !wv.postMessage) return;
+  var last = 0;
+  window.addEventListener("wheel", function (e) {
+    if (!e.ctrlKey || !e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var d = e.deltaY || e.deltaX;        // Shift can turn the wheel into deltaX
+    var now = Date.now();
+    if (!d || now - last < 60) return;   // one step per notch, also on a touchpad
+    last = now;
+    wv.postMessage(["pywebviewEventHandler", JSON.stringify({
+      event: {type: "rrxp-zoom"}, nodeId: "%NODE%" + (d < 0 ? "in" : "out")}), "0"]);
+  }, {passive: false, capture: true});
+})();
+""".replace("%NODE%", ZOOM_WHEEL_NODE)
+
+
+def zoom_message_direction(message_json: str):
+    """+1 / -1 for a Ctrl+Shift+wheel message from ZOOM_WHEEL_JS, else None."""
+    try:
+        msg = json.loads(message_json)
+        if not isinstance(msg, list) or len(msg) != 3 or msg[0] != "pywebviewEventHandler":
+            return None
+        node = json.loads(msg[1]).get("nodeId", "")
+    except Exception:
+        return None
+    if node == ZOOM_WHEEL_NODE + "in":
+        return 1
+    if node == ZOOM_WHEEL_NODE + "out":
+        return -1
+    return None
 
 
 def zoom_key_direction(keycode: int, ctrl: bool, alt: bool = False):
@@ -2845,7 +2887,7 @@ class Api:
                 if rotator_js:
                     step("rotator", lambda: core.AddScriptToExecuteOnDocumentCreatedAsync(rotator_js))
                 if zoom_key:
-                    step("zoom", lambda: self._attach_zoom(w, control, zoom_key))
+                    step("zoom", lambda: self._attach_zoom(w, control, zoom_key, core))
 
             res["header"] = False
             err = {}
@@ -2920,9 +2962,9 @@ class Api:
             self._geometry_timers[key] = timer
             timer.start()
 
-    def _attach_zoom(self, w, control, key: str) -> None:
+    def _attach_zoom(self, w, control, key: str, core=None) -> None:
         """On the UI thread: restore the site's zoom level, handle Ctrl +/-/0 and
-        save every change (keys and Ctrl+mouse wheel)."""
+        Ctrl+Shift+mouse wheel, and save every change."""
         saved = self._load_zoom(key)
         if abs(saved - 1.0) >= 0.001:
             control.ZoomFactor = saved
@@ -2950,10 +2992,23 @@ class Api:
             except Exception as exc:
                 self.engine.add(f"[gui] zoom change error: {exc}")
 
+        def on_message(_sender, args):
+            try:
+                d = zoom_message_direction(str(args.WebMessageAsJson))
+                if d is not None:
+                    control.ZoomFactor = next_zoom(float(control.ZoomFactor), d)
+            except Exception as exc:
+                self.engine.add(f"[gui] zoom wheel error: {exc}")
+
         control.KeyDown += on_key
         control.ZoomFactorChanged += on_zoom
+        if core is not None:
+            # 1.4.37: Ctrl+wheel no longer zooms; Ctrl+Shift+wheel does (ZOOM_WHEEL_JS).
+            core.Settings.IsZoomControlEnabled = False
+            core.WebMessageReceived += on_message
+            core.AddScriptToExecuteOnDocumentCreatedAsync(ZOOM_WHEEL_JS)
         # Keep the delegates alive for pythonnet.
-        self._zoom_handlers[id(w)] = (control, on_key, on_zoom)
+        self._zoom_handlers[id(w)] = (control, on_key, on_zoom, on_message)
 
     # ---- hard refresh (1.4.22) --------------------------------------------------
     def _hard_reload(self, w, control) -> None:

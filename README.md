@@ -1,7 +1,11 @@
-# RRXP Communicator – v1.4.36
+# RRXP Communicator – v1.4.37
 
-Huidige versie: **1.4.36** (Windows 7-editie 1.4.36-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.37** (Windows 7-editie 1.4.37-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.37
+- **Zoomen met de muis in de interne browser is nu Ctrl+Shift+muiswiel.** Ctrl+muiswiel alleen zoomt niet meer
+  (het scrollt gewoon). Ctrl +, Ctrl - en Ctrl 0 blijven werken, en het zoomniveau wordt nog steeds per site onthouden.
 
 ## Nieuw in 1.4.36
 - **SDR-frequentie vasthouden tijdens TX werkt nu ook op een drukke CAT-lijn**: de TX-status wordt bij Yaesu-rigs via
