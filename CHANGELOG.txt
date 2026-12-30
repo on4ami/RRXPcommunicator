@@ -1,5 +1,11 @@
 RRXP communicator - change log
 ==============================
+1.4.39  2026-12-30
+- Dashboard Quick open: Ctrl + left-click opens the bookmark in the external browser
+  on VFO A, Ctrl + right-click on VFO B. Clicks without Ctrl are unchanged. For the VFO
+  that is not active the address gets ?rrxp_vfo=2, which the Tampermonkey sync script
+  reads; without that script the page opens but does not follow the rig.
+
 1.4.38  2026-12-30
 - New option "Antenna per band" (Settings, backend omnirig with a Yaesu), default off:
   a table with the antenna input per band for VFO A and VFO B (or VFO B the same as

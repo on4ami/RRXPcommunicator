@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.38  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.39  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.38.
+Control panel with built-in web browser for RRXP communicator 1.4.39.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -301,6 +301,12 @@ EXTERNAL BROWSER (new in 1.1.16)
       external_browser = C:\Program Files\Mozilla Firefox\firefox.exe
   Empty = Windows default. When the chosen program is missing, the Windows
   default is used and the log says "[gui] external browser not found".
+
+  Dashboard > Quick open (1.4.39): Ctrl + left-click opens the bookmark in the
+  external browser on VFO A, Ctrl + right-click on VFO B. For the VFO that is
+  not active, ?rrxp_vfo=2 is added to the address. Following the rig there
+  needs the sync script in Tampermonkey; website logins and the sound card
+  choice of the built-in browser do not apply.
 
 DX SPOTS PAGE
   Live spots from the engine's DX cluster connection (/spots, port 4531),
