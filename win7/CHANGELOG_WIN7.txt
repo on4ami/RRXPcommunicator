@@ -1,5 +1,9 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
+1.4.39-win7.1  2026-12-30
+- same as 1.4.39: Quick open with Ctrl + left-click / right-click opens the page in the
+  external browser on VFO A / VFO B
+
 1.4.38-win7.1  2026-12-30
 - same as 1.4.38: antenna input of a Yaesu per band through OmniRig, table for VFO A and
   VFO B (Settings > Antenna per band, [rig] antenna_per_band / antenna_per_band_b),

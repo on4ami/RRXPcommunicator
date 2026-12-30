@@ -1,7 +1,11 @@
-# RRXP Communicator – v1.4.38
+# RRXP Communicator – v1.4.39
 
-Huidige versie: **1.4.38** (Windows 7-editie 1.4.38-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.39** (Windows 7-editie 1.4.39-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.39
+- **Quick open in de externe browser**: op het Dashboard opent Ctrl + linksklik de link in de externe browser op VFO A
+  en Ctrl + rechtsklik op VFO B. De rig volgen werkt daar via het sync-script in Tampermonkey.
 
 ## Nieuw in 1.4.38
 - **Antenne per band via OmniRig** (Settings > Antenna per band, standaard uit): een tabel met per band de
