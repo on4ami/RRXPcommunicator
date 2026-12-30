@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.39  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.41  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.39.
+Control panel with built-in web browser for RRXP communicator 1.4.41.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -137,6 +137,12 @@ After launch the Dashboard counts down "Engine starts automatically in 30 s"
 and then starts the engine. "Start now" starts it at once, "Cancel" leaves it
 off. Settings > Dashboard (GUI) > Autostart: the number of seconds (INI
 [gui] autostart, default 30, 0 = at once, off = never).
+
+THEMES (1.4.41)
+Settings > Appearance > Theme: Classic, RRXPv2 dark or RRXPv2 light. The two
+RRXPv2 themes have the colours, buttons and top menu bar of the RRXPv2 pages.
+The theme is applied and saved at once (INI [gui] theme = classic, dark or
+light). The web pages in the browser windows keep their own theme.
 
 VERSION CHECK
   At startup the GUI checks the latest stable GitHub release in the background.

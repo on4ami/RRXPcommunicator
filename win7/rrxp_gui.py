@@ -397,6 +397,23 @@ def ini_read_values(text: str) -> dict:
 AUTOSTART_DEFAULT_DELAY = 30
 
 
+# RRXPv2 look (1.4.41): page background, text colour of the "Connecting" page
+THEMES = {"classic": ("#F4F6F9", "#555"), "dark": ("#111111", "#ddd"), "light": ("#eef0f3", "#1e2329")}
+
+
+def gui_theme(gui: dict) -> str:
+    """[gui] theme: classic (default), dark or light (as in RRXPv2)."""
+    val = str(gui.get("theme") or "").strip().lower()
+    return val if val in THEMES else "classic"
+
+
+def themed_ui(ui: str, theme: str) -> str:
+    """The page starts in its theme, so there is no flash of the classic look."""
+    if theme == "classic":
+        return ui
+    return ui.replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">', 1)
+
+
 def autostart_settings(gui: dict) -> tuple:
     """(enabled, delay seconds) from the [gui] section (1.4.26).
 
@@ -1668,7 +1685,8 @@ class Api:
 
     def info(self):
         return {"version": __version__, "date": VERSION_DATE, "ini": str(INI_PATH),
-                "folder": str(app_dir()), "ini_exists": INI_PATH.is_file()}
+                "folder": str(app_dir()), "ini_exists": INI_PATH.is_file(),
+                "theme": self._theme()}
 
     # ---- map tiles -----------------------------------------------------------
     def tile_base(self):
@@ -2705,8 +2723,9 @@ class Api:
                             "works there after a GUI restart")
         geometry_key = self._browser_geometry_key(url, second)
         geom = self._load_geometry(geometry_key, (100, 80, 1400, 900), (640, 420))
+        page_bg, page_fg = THEMES[self._theme()]
         w = webview.create_window(f"RRXP{' [2nd VFO]' if second else ''} - {title or url}", html=(
-            "<body style='font-family:Segoe UI;color:#555;padding:30px'>"
+            f"<body style='font-family:Segoe UI;background:{page_bg};color:{page_fg};padding:30px'>"
             "Connecting to " + url.replace("<", "&lt;") + " &hellip;</body>"),
             x=geom["x"], y=geom["y"], width=geom["width"], height=geom["height"],
             min_size=(640, 420))
@@ -2872,6 +2891,18 @@ class Api:
 
     def browsers(self):
         return {"browsers": list_browsers(), "selected": self._external_browser()}
+
+    def _theme(self):
+        return gui_theme(ini_read_values(self._ini_text()).get("gui", {}))
+
+    def set_theme(self, theme):
+        if theme not in THEMES:
+            return {"ok": False, "msg": f"unknown theme: {theme}", "theme": self._theme()}
+        try:
+            self.save_values({"gui": {"theme": theme}})
+        except OSError as exc:
+            return {"ok": False, "msg": f"theme not saved: {exc}", "theme": self._theme()}
+        return {"ok": True, "msg": f"theme: {theme}", "theme": theme}
 
     def set_external_browser(self, path):
         path = (path or "").strip().strip('"')
@@ -3134,8 +3165,10 @@ def main() -> int:
                         % (api.tile_port, api_token), 1)
     api.engine.add(f"[gui] {GUI_NAME} GUI {__version__} - UI {UI_SOURCE}"
                    + ("" if "map_tile" in ui else "  (OLD UI - rebuild / replace rrxp_gui.html)"))
+    theme = api._theme()
     main_geom = api._load_geometry("main", (80, 60, 1280, 820), (980, 640))
-    win = webview.create_window(f"{GUI_NAME} {__version__}", html=ui, js_api=api,
+    win = webview.create_window(f"{GUI_NAME} {__version__}", html=themed_ui(ui, theme), js_api=api,
+                                background_color=THEMES[theme][0],
                                 x=main_geom["x"], y=main_geom["y"],
                                 width=main_geom["width"], height=main_geom["height"],
                                 min_size=(980, 640))
