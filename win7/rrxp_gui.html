@@ -79,6 +79,58 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
 .ctl{display:grid;grid-template-columns:52px 1fr;gap:8px 10px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F5}
 .ctl .lbl{font-size:12px;color:var(--mut);font-weight:600}.ctl .btn{margin:0 2px 0 0}
 #bands .btn{min-width:52px}
+/* ---------------- RRXPv2 themes (1.4.41) ----------------
+   <html data-theme="dark|light">; colours, borders and controls as in RRXPV2 frontend/src/style.css (dark)
+   and theme-light.css (light). No data-theme = the classic look above. The log keeps its dark "instrument"
+   look in both, like the decoder and serial windows of RRXPv2. */
+:root[data-theme=dark]{color-scheme:dark;--ont:#ddd;--page:#111;--panel:#1b1b1b;--sub:#222;--line:#333;--line2:#444;--hline:#2c2c2c;--t:#ddd;--strong:#fff;--ctl:#2a2a2a;--ctlb:#555;--ctlh:#2a2a2a;
+  --link:#9fd3ff;--green:#2e7d32;--greenb:#4caf50;--fbg:#0b0b0b;--fbd:#3a3a3a;--ftx:#f2f2f2;--row:#262626;--new:#7fdc7f;--hl:#4a3500;--note:#1b1b1b;--badbg:#5a1f1f;--badt:#ddd;--shadow:none;
+  --mut:#aaa;--ok:#8bc34a;--bad:#ff8a65;--warn:#ffb454}
+:root[data-theme=light]{color-scheme:light;--ont:#fff;--page:#eef0f3;--panel:#fff;--sub:#f6f7f9;--line:#d5d9df;--line2:#c3c8d0;--hline:#d5d9df;--t:#1e2329;--strong:#1e2329;--ctl:#fff;--ctlb:#b4bac3;--ctlh:#e9edf2;
+  --link:#0b5cad;--green:#2e7d32;--greenb:#43a047;--fbg:#fbfcfd;--fbd:#b4bac3;--ftx:#111;--row:#e9edf2;--new:#1b7a1b;--hl:#fff1c7;--note:#fff;--badbg:#fde3e0;--badt:#7a1a10;--shadow:0 1px 2px rgba(0,0,0,.04);
+  --mut:#5d6570;--ok:#2e7d32;--bad:#c43d12;--warn:#a86f00}
+:root[data-theme]{--bg:var(--page);--card:var(--panel);--txt:var(--t);--blue:var(--t);--blue2:var(--ctlh)}
+[data-theme] body{font-family:system-ui,sans-serif;flex-direction:column}
+/* top bar instead of the side bar: title left, buttons right, .on = green */
+[data-theme] nav{width:auto;min-width:0;flex:none;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px 8px;background:var(--page);color:var(--t);box-shadow:0 1px 0 var(--hline);z-index:2}
+[data-theme] nav h1{font-size:1.3rem;margin:0}[data-theme] nav .ver{margin:0 auto 0 4px;opacity:1;color:var(--mut)}
+[data-theme] nav button.nb{height:28px;padding:0 10px;font:13.3333px Arial,sans-serif;line-height:1;gap:4px;white-space:nowrap}
+[data-theme] nav .badge{margin:0;background:#0a5;color:#fff;font-size:.75rem}[data-theme] nav .foot{margin:0;padding:0}
+[data-theme] main{padding:4px 12px 8px}[data-theme] h2{margin:10px 0 8px;font-size:1.05rem}
+[data-theme] .card{border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);padding:10px;margin-bottom:8px}[data-theme] .row{gap:0 8px}
+[data-theme] #settings .card>h3{color:var(--strong);margin:0 0 8px;padding:2px 0 4px 8px;border-left:3px solid var(--link);border-bottom:1px solid var(--line2)}
+/* controls */
+[data-theme] :is(nav button.nb,.btn,.btn.sec,input,select,textarea){background:var(--ctl);color:var(--t);border:1px solid var(--ctlb);border-radius:4px}
+[data-theme] .btn{font:13.3333px Arial,sans-serif;padding:4px 8px}[data-theme] .btn.sm{font-size:12px;padding:2px 7px}
+[data-theme] :is(nav button.nb,.btn,.btn.sec):hover:not(:disabled){background:var(--ctlh);color:var(--t)}
+[data-theme] :is(nav button.nb.act,.btn.green),[data-theme] :is(nav button.nb.act,.btn.green):hover:not(:disabled){background:var(--green);border-color:var(--greenb);color:var(--ont)}
+[data-theme] .btn.red{border-color:#c62828}
+[data-theme] input[type=checkbox]{accent-color:var(--green)}
+[data-theme] :is(input,textarea)::placeholder{color:#9aa1ab}
+[data-theme] .grid label{color:var(--t)}
+/* rig block */
+[data-theme] .freq{font-family:monospace;color:var(--ftx);letter-spacing:.02em}
+[data-theme] .vbox{border:1px solid var(--fbd);border-radius:6px;background:var(--fbg)}
+[data-theme] .vbox.rx{background:var(--fbg);border-color:var(--greenb);box-shadow:0 0 0 1px var(--greenb) inset}
+[data-theme] .vbox.tx:not(.rx){border-color:var(--txc,#c62828)}
+[data-theme] .vbox.rx.tx{box-shadow:0 0 0 1px var(--greenb) inset,0 0 0 2px var(--panel),0 0 0 5px var(--txc,#c62828)}
+[data-theme] .atag{background:var(--green)}[data-theme] .vmode{background:var(--ctl);color:var(--t)}
+[data-theme] .vbox.rx .vmode{background:var(--green);color:#fff}
+[data-theme] .ctl{border-top-color:var(--line)}
+/* tables, labels, notices */
+[data-theme] :is(td,th,.bm,.srcrow){border-bottom-color:var(--line)}
+[data-theme] :is(.sptbl,.rxtbl){border:1px solid var(--line2)}[data-theme] :is(.sptbl,.rxtbl) :is(td,th){border:1px solid var(--line);padding:4px 8px}
+[data-theme] .sptbl tr.sp:hover td{background:var(--row)}[data-theme] .sptbl td.f{color:var(--link)}[data-theme] .sptbl tr.new td.c{color:var(--new)}
+[data-theme] :is(.pill,.tag,.tag.src){background:var(--sub);color:var(--mut);border:1px solid var(--line2)}
+[data-theme] .pill.ok{background:var(--green);color:#fff;border-color:var(--greenb)}
+[data-theme] .pill.bad{background:var(--badbg);color:var(--badt);border-color:transparent}
+[data-theme] .pill.warn{background:var(--sub);color:var(--warn)}[data-theme] h3.hrow .pill{color:var(--t)}
+[data-theme] .update-notice{background:var(--note);border-left:4px solid var(--warn)}
+[data-theme] pre{background:var(--sub);border:1px solid var(--line)}
+[data-theme] #logbox{background:#0b0b0b;color:#ddd;border:1px solid #444;border-radius:4px;height:calc(100vh - 165px)}
+[data-theme] #rxmap{height:calc(100vh - 125px);border-radius:4px}
+[data-theme] .toast{background:var(--panel);color:var(--t);border:1px solid var(--line2);box-shadow:0 6px 24px rgba(0,0,0,.3)}[data-theme] .toast.show{opacity:1}
+[data-theme] :is(.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip,.leaflet-control-layers,.leaflet-bar a){background:var(--panel);color:var(--t);border-color:var(--line2)}
 </style></head>
 <body>
 <nav>
@@ -215,6 +267,12 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
   <h2>Settings</h2>
   <div class="card small">Changes are written to <b id="inipath"></b> (comments are kept, a .bak copy is made). Restart the engine to apply.</div>
   <div class="card">
+    <h3>&#127912; Appearance</h3>
+    <div class="inl"><label for="theme">Theme</label>
+      <select id="theme" onchange="setTheme(this.value)"><option value="classic">Classic</option><option value="dark">RRXPv2 dark</option><option value="light">RRXPv2 light</option></select>
+      <span class="small">Same look as the RRXPv2 pages. Applied and saved at once, no restart needed.</span></div>
+  </div>
+  <div class="card">
     <h3>&#128264; Audio output (sound card)</h3>
     <div style="display:flex;gap:8px;align-items:center">
         <span class="small" style="width:120px">Main windows</span>
@@ -314,7 +372,7 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
     </div>
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
       <button class="btn sec" onclick="hardReload()" title="Reload every open browser window without the cache (same as Ctrl+F5 / Ctrl+Shift+R in a window)">Hard refresh open windows</button>
-      <span style="font-size:12px;color:#888">or Ctrl+F5 / Ctrl+Shift+R in a browser window</span>
+      <span style="font-size:12px;color:var(--mut)">or Ctrl+F5 / Ctrl+Shift+R in a browser window</span>
     </div>
   </div>
 </section>
@@ -360,6 +418,11 @@ let API=null, logSeq=0, lastStatus={}, values={}, bms=[];
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),4000);}
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 function compass8(az){return ['N','NE','E','SE','S','SW','W','NW'][Math.round(((+az%360)+360)%360/45)%8];}
+// theme: classic, or dark / light as in RRXPv2 (1.4.41); saved as [gui] theme
+function showTheme(t){const e=document.documentElement;t=t==='dark'||t==='light'?t:'classic';
+  if(t==='classic')delete e.dataset.theme;else e.dataset.theme=t;$('theme').value=t;}
+async function setTheme(t){showTheme(t);const r=await API.set_theme(t);toast(r.msg);if(!r.ok)showTheme(r.theme);
+  if($('rawcard').style.display==='none')$('raw').value=await API.ini_raw();}
 function showPage(p){
   document.querySelectorAll('nav button.nb').forEach(x=>x.classList.toggle('act',x.dataset.p===p));
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('act',s.id===p));
@@ -574,10 +637,10 @@ async function initMap(){
 function drawMarkers(){if(!mapObj)return;Object.values(layers).forEach(l=>l.clearLayers());markerOf={};let n=0,np=0;
   allRx.forEach((r,i)=>{if(!rxVisible(r,false))return;if(r.lat==null||r.lon==null){np++;return;}n++;
     const m=L.circleMarker([r.lat,r.lon],{radius:r.source==='own'?8:6,color:'#fff',weight:r.source==='own'?2:1,fillColor:RXCOL[r.type]||'#555',fillOpacity:.9});
-    m.bindTooltip(`${esc(r.name)}<br><span style="color:#666">${esc(r.type)} &middot; ${esc(r.loc||'')}</span>`);
+    m.bindTooltip(`${esc(r.name)}<br><span style="color:var(--mut)">${esc(r.type)} &middot; ${esc(r.loc||'')}</span>`);
     m.bindPopup(()=>`<b>${esc(r.name)}</b><br><span class="dot" style="background:${RXCOL[r.type]}"></span>${esc(r.type)}${r.source==='own'?' &middot; own':' &middot; '+esc(r.source)}<br>
-      ${esc(r.loc||'')}${r.users?'<br>users '+esc(r.users):''}${r.antenna?'<br><span style="color:#666">'+esc(r.antenna)+'</span>':''}<br>
-      <span style="color:#888;font-size:11px">${esc(r.url)}</span><br>
+      ${esc(r.loc||'')}${r.users?'<br>users '+esc(r.users):''}${r.antenna?'<br><span style="color:var(--mut)">'+esc(r.antenna)+'</span>':''}<br>
+      <span style="color:var(--mut);font-size:11px">${esc(r.url)}</span><br>
       <button class="btn" onclick="openRx(${i})">Open</button><button class="btn sec" onclick="API.open_external(allRx[${i}].url)">External</button>
       ${r.source==='own'?'':`<button class="btn sec" onclick="keepRx(${i})">&#9733; own</button>`}`);
     (layers[r.type]||layers['Other']).addLayer(m);markerOf[i]=m;});
@@ -692,7 +755,7 @@ function field(sec,d){const [k,label,type,opts,hint]=d;const id=`f_${sec}_${k}`;
   else inp=type==='color'?`<input type="color" id="${id}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(v)?v:'#c62828')}" style="width:70px;height:30px;padding:2px">`:`<input type="${type==='num'?'number':type==='pwd'?'password':'text'}" step="any" id="${id}" value="${esc(v===''&&type==='txt'&&typeof opts==='string'?opts:v)}" ${type==='pwd'?'autocomplete="new-password"':''}>`;
   return `<label for="${id}" data-show="${sh}">${label}</label><div data-show="${sh}">${inp}</div>`+(hint?`<div class="hint" data-show="${sh}">${hint}</div>`:'');}
 async function loadForms(){
-  values=await API.ini_values();comList=await API.list_com_ports();const info=await API.info();$('inipath').textContent=info.ini;
+  values=await API.ini_values();comList=await API.list_com_ports();const info=await API.info();$('inipath').textContent=info.ini;showTheme(info.theme);
   $('forms').innerHTML=F.map(g=>`<div class="card"><h3>${g.t}</h3><div class="grid">${g.f.map(d=>field(g.s,d)).join('')}</div></div>`).join('');
   $('f_rig_backend').onchange=showBackend;showBackend();renderModeMap();renderAnt();loadLogins();loadBrowsers();$('raw').value=await API.ini_raw();}
 function showBackend(){const b=$('f_rig_backend').value;document.querySelectorAll('[data-show]').forEach(e=>{
@@ -710,7 +773,7 @@ async function saveRaw(){const r=await API.save_raw($('raw').value);toast(r.msg)
 /* ---------------- mode mapping matrix (1.1.20) ---------------- */
 const MM=['lsb','usb','cw','cw-r','am','fm','rtty','rtty-r','data-u','data-l'];
 function mmSel(id,cur){return `<select id="${id}" style="width:auto">${MM.map(m=>`<option value="${m}" ${m===cur?'selected':''}>${m.toUpperCase()}</option>`).join('')}</select>`;}
-function mmMark(e,m){e.style.background=e.value===m?'':'#FFF0D6';}
+function mmMark(e,m){e.style.background=e.value===m?'':'var(--hl,#FFF0D6)';}
 function renderModeMap(){const v=values.modemap||{};
   $('modemap').innerHTML='<tr><th>Rig reports</th><th>RRXP uses</th><th style="width:24px"></th><th>RRXP sets</th><th>Sent to rig</th></tr>'+
     MM.map(m=>`<tr><td><b>${m.toUpperCase()}</b></td><td>${mmSel('mmr_'+m,(v['read_'+m]||m).toLowerCase())}</td><td></td>
@@ -874,7 +937,7 @@ function diag(extra){
 setTimeout(()=>{if(!uiStarted)diag();},12000);
 
 async function startUi(api){API=api;
-  const i=await API.info();$('ver').textContent='version '+i.version+' ('+i.date+')'+(bridgeKind==='http'?' - HTTP bridge':'');
+  const i=await API.info();showTheme(i.theme);$('ver').textContent='version '+i.version+' ('+i.date+')'+(bridgeKind==='http'?' - HTTP bridge':'');
   $('about').textContent=`Program folder: ${i.folder}`+(i.ini_exists?'':' - rrxp_communicator.ini NOT found');
   await loadBm();loadAudio();status();pollSpots();
   setInterval(status,700);setInterval(pollLog,400);setInterval(pollSpots,2000);

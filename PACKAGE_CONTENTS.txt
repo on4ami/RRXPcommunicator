@@ -1,4 +1,4 @@
-RRXP communicator 1.4.40 - package contents
+RRXP communicator 1.4.41 - package contents
 ==========================================
 
 Core

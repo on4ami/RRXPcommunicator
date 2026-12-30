@@ -1,5 +1,10 @@
 RRXP communicator - change log
 ==============================
+1.4.41  2026-12-30
+- Themes: Settings > Appearance > Theme = Classic, RRXPv2 dark or RRXPv2 light. The RRXPv2
+  themes use the colours, buttons and top menu bar of the RRXPv2 pages. Applied at once,
+  saved as [gui] theme (classic, dark, light); the default is classic, the look so far.
+
 1.4.40  2026-12-30
 - Settings: "Save & restart engine" now closes Settings and returns to the Dashboard,
   where the engine is seen restarting. "Save settings" stays on the Settings page.

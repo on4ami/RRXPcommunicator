@@ -1,7 +1,11 @@
-# RRXP Communicator – v1.4.40
+# RRXP Communicator – v1.4.41
 
-Huidige versie: **1.4.40** (Windows 7-editie 1.4.40-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.41** (Windows 7-editie 1.4.41-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.41
+- **Thema's zoals RRXPv2**: onder **Settings > Appearance** kies je Classic, RRXPv2 dark of RRXPv2 light. Kleuren, knoppen
+  en de menubalk bovenaan zijn zoals op de RRXPv2-pagina's. Het thema geldt direct, zonder herstart.
 
 ## Nieuw in 1.4.40
 - **Terug naar het Dashboard na opslaan**: **Save & restart engine** sluit Settings en opent het Dashboard, waar je de
