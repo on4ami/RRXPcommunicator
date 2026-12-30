@@ -1,0 +1,176 @@
+"""[rig] antenna_per_band (1.4.38): Yaesu antenna input per band through OmniRig (AN command)."""
+from __future__ import annotations
+
+import importlib.util
+import sys
+import threading
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+for _name, _attr in (("tmate2_display_driver", "TMate2Display"), ("serial", "Serial")):
+    if _name not in sys.modules:            # optional hardware packages
+        _m = types.ModuleType(_name)
+        setattr(_m, _attr, object)
+        sys.modules[_name] = _m
+
+
+def _load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class FakeRig:
+    """FTDX-9000 behind OmniRig: remembers the antenna of each VFO and answers AN; and TX;."""
+
+    def __init__(self, backend, rig_type="FTDX-9000V6_safe"):
+        self.b, self.RigType = backend, rig_type
+        self.sent, self.ant, self.tx, self.deaf = [], {"0": "2", "1": "2"}, "0", False
+
+    def SendCustomCommand(self, cmd, length, end):
+        self.sent.append(cmd)
+        if cmd == "TX;":
+            self.b._on_custom_reply(1, cmd, f"TX{self.tx};")
+        elif cmd.startswith("AN") and len(cmd) == 5 and not self.deaf:
+            self.ant[cmd[2]] = cmd[3]
+        elif cmd.startswith("AN") and len(cmd) == 4:
+            self.b._on_custom_reply(1, cmd, f"AN{cmd[2]}{self.ant[cmd[2]]};")
+
+    def sets(self):
+        return [c for c in self.sent if c.startswith("AN") and len(c) == 5]
+
+
+class Cases:
+    def setUp(self):
+        r = self.r = self.mod
+        self.now = 1000.0
+        p = mock.patch.object(r.time, "monotonic", lambda: self.now)
+        p.start()
+        self.addCleanup(p.stop)
+        r.ANTENNAS, r.SDR_HOLD_TX = r.parse_antennas("1, 60m=4, 6m=4"), False
+        self.addCleanup(setattr, r, "ANTENNAS", {})
+        self.make()
+
+    def make(self, rig_type="FTDX-9000V6_safe"):
+        b = self.b = object.__new__(self.r.OmniRigBackend)
+        b.rig_no, b._pending, b._last_status = 1, [], b.ST_ONLINE
+        b._omni_events = object()
+        b._raw_last = {"Tx": b.PM_RX}
+        self.rig = b.rig = FakeRig(b, rig_type)
+        b._setup_tx_query()
+        b._setup_antennas()
+
+    def run_for(self, seconds, a, b=None):
+        for _ in range(int(seconds / 0.2)):
+            self.now += 0.2
+            self.b._poll_tx_state()
+            self.b.follow_antennas({"A": a, "B": b})
+
+    def test_parse(self):
+        p = self.r.parse_antennas
+        want = {"": "1", "60": "4", "6": "4"}
+        for text in ("1, 60m=4, 6m=4", "default=1 60=4 6=4", "1; 60m : 4; 6M = 4,"):
+            self.assertEqual(p(text), want, text)
+        for text in ("", None, "off", "no"):
+            self.assertEqual(p(text), {})
+        for text in ("5", "61m=4", "6m=", "60m=0", "1, 2", "6m=4, 6m=1", "x"):
+            with self.assertRaises(ValueError, msg=text):
+                p(text)
+
+    def test_patricks_bands(self):
+        for khz, ant in ((7074, "1"), (5357, "4"), (14074, "1"), (50313, "4"), (3573, "1")):
+            self.run_for(3, khz)
+            self.assertEqual(self.rig.ant["0"], ant, khz)
+        self.assertEqual(self.rig.sets(), ["AN01;", "AN04;", "AN01;", "AN04;", "AN01;"])
+
+    def test_vfo_b_has_its_own_antenna(self):
+        self.run_for(3, 14074, 50313)
+        self.assertEqual(self.rig.ant, {"0": "1", "1": "4"})
+
+    def test_manual_choice_stays_within_the_band(self):
+        self.run_for(3, 14074)
+        self.rig.ant["0"] = "3"
+        self.run_for(10, 14200)
+        self.assertEqual(self.rig.ant["0"], "3")
+        self.run_for(3, 7100)
+        self.assertEqual(self.rig.ant["0"], "1")
+
+    def test_misread_and_out_of_band_do_nothing(self):
+        self.run_for(3, 50313)
+        self.rig.sent.clear()
+        self.run_for(0.8, 14074)            # one wrong OmniRig poll
+        self.run_for(3, 50313)
+        self.run_for(5, 103.573)
+        self.run_for(3, 50313)
+        self.assertEqual(self.rig.sets(), [])
+
+    def test_never_during_tx(self):
+        self.run_for(3, 14074)
+        self.rig.tx = "2"
+        self.run_for(20, 50313)
+        self.assertEqual(self.rig.ant["0"], "1")
+        self.rig.tx = "0"
+        self.run_for(2, 50313)
+        self.assertEqual(self.rig.ant["0"], "4")
+        self.b._raw_last = {"Tx": self.b.PM_TX}      # OmniRig's own report counts too
+        self.run_for(5, 14074)
+        self.assertEqual(self.rig.ant["0"], "4")
+
+    def test_retry_then_give_up(self):
+        self.rig.deaf = True
+        with self.assertLogs(self.r.LOG, "WARNING") as log:
+            self.run_for(20, 50313)
+        self.assertEqual(self.rig.sets(), ["AN04;"] * 3)
+        self.assertIn("did not confirm antenna 4", log.output[0])
+
+    def test_no_extra_cat_traffic_when_idle(self):
+        self.run_for(5, 14074, 14080)
+        self.rig.sent.clear()
+        self.run_for(10, 14075, 14081)
+        self.assertEqual(self.rig.sent, [])
+        self.assertEqual(self.b._pending, [])        # no TX events with sdr_hold_on_tx = no
+
+    def test_offline_and_other_rigs(self):
+        self.b._last_status = 3
+        self.run_for(5, 50313)
+        self.assertEqual(self.rig.sent, [])
+        with self.assertLogs(self.r.LOG, "WARNING"):
+            self.make("TS-2000")
+        self.run_for(5, 50313)
+        self.assertEqual(self.rig.sent, [])
+
+    def test_rig_worker_passes_the_accepted_frequencies(self):
+        r, stop, seen = self.r, threading.Event(), []
+
+        class Rig:
+            name, mode_writable = "omnirig", False
+            def open(self): pass
+            def close(self): pass
+            def poll(self, a, b): pass
+            def read(self): return [("A", 14074000), ("B", 50313000)]
+            def follow_antennas(self, khz):
+                seen.append(khz)
+                stop.set()
+
+        mock.patch.stopall()
+        with mock.patch.object(r, "ACTIVE_VFO", "A"):
+            r.rig_worker(Rig(), stop, threading.Event(), {})
+        self.assertEqual(seen[0], {"A": 14074.0, "B": 50313.0})
+
+
+class MainTests(Cases, unittest.TestCase):
+    mod = _load(ROOT / "rrxp_communicator.py", "rrxp_ant_main")
+
+
+class Win7Tests(Cases, unittest.TestCase):
+    mod = _load(ROOT / "win7" / "rrxp_communicator.py", "rrxp_ant_win7")
+
+
+if __name__ == "__main__":
+    unittest.main()

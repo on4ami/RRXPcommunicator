@@ -606,6 +606,7 @@ const F=[
   ['iaru_bandplan','Ignore frequencies outside the IARU band plan','sel',['off','1','2','3','all'],'1 / 2 / 3 = your IARU region (1 = Europe, Africa, Middle East; 2 = Americas; 3 = Asia, Pacific); all = the bands of the three regions together, e.g. 40 m 7000-7300 and 80 m 3500-4000 kHz: SDR / RRXP pages, DX spots, WSJT-X, N1MM+ and loggers cannot tune the rig outside the amateur bands. The dials of the rig, TMate2 and RC-28 are not limited.'],
   ['iaru_margin_khz','Allowed outside the band edges (kHz)','num',null,'default 50: with region 1, 40 m is 6950-7250 kHz; 0 = exact band limits'],
   ['sdr_hold_on_tx','Hold the SDR frequency while the rig transmits','yn',null,'for FT8 programs that move the rig during TX (WSJT-X split Fake It): SDR and RRXP pages stay on the receive frequency. In DATA modes they follow the rig dial 1.5 s later, and a move of exactly 500, 1000 or 1500 Hz (Fake It) after 15 s. Not with the HRD backends.'],
+  ['antenna_per_band','Antenna per band','txt',null,'Yaesu through OmniRig, e.g. 1, 60m=4, 6m=4 = antenna 4 on 60 m and 6 m, antenna 1 on all other bands; empty = off. Set at the start and at every band change of VFO A or B, never during TX. An antenna chosen by hand stays until the next band change.',['omnirig']],
   ['write_hold','Write hold (s)','num',null,'increase when the frequency jumps back'],
  ]},
  {t:'TMate2',s:'tmate2',f:[

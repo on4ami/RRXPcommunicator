@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.37  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.38  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.37.
+Control panel with built-in web browser for RRXP communicator 1.4.38.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -98,6 +98,14 @@ The Dashboard shows the direction each RRXP page listens on (RRXP direction,
 new in 1.4.28) and the rotator ports under Services.
 Settings > Rotator turns it off or changes the ports (Save + restart engine,
 then reopen the page). Only in the built-in browser, not in Chrome/Edge.
+
+ANTENNA PER BAND (new in 1.4.38, Yaesu through OmniRig)
+Settings > Rig connection > Antenna per band, e.g.  1, 60m=4, 6m=4
+= antenna 4 on 60 m and 6 m, antenna 1 on all other bands; empty = off.
+The antenna is set when the engine starts and when VFO A or B comes on another
+band, about 1 s after the change and never while the rig transmits. An antenna
+chosen by hand on the rig stays until the next band change. The Log tab shows
+"VFO A on 60 m -> antenna 4" and whether the rig confirmed it.
 
 ZOOM IN THE BUILT-IN BROWSER (new in 1.4.20)
 Ctrl + and Ctrl - (also on the numeric keypad) zoom a browser window in and
