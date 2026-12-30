@@ -253,6 +253,15 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
     </div>
   </div>
   <div id="forms"></div>
+    <div class="card" id="antcard" data-show="omnirig">
+      <h3>Antenna per band</h3>
+      <div class="small" style="margin-bottom:8px">Antenna input of a Yaesu, set through OmniRig when the engine starts and
+        when a VFO comes on another band; never during TX. An antenna chosen by hand on the rig stays until the next band
+        change. An RX antenna switched on by hand stays on, also after a band change; <b>+ RX</b> switches it on for that
+        band. VFO B: FTDX-9000 and FTDX-101 only. Save settings and restart the engine to apply.</div>
+      <label class="small"><input type="checkbox" id="ant_same"> VFO B the same as VFO A</label>
+      <table id="antmatrix" style="width:auto;margin-top:6px"></table>
+    </div>
     <div class="card" id="mmcard">
       <h3>Mode mapping</h3>
       <div class="small" style="margin-bottom:8px">For rigs or rig definitions that report or expect a mode wrongly
@@ -606,7 +615,6 @@ const F=[
   ['iaru_bandplan','Ignore frequencies outside the IARU band plan','sel',['off','1','2','3','all'],'1 / 2 / 3 = your IARU region (1 = Europe, Africa, Middle East; 2 = Americas; 3 = Asia, Pacific); all = the bands of the three regions together, e.g. 40 m 7000-7300 and 80 m 3500-4000 kHz: SDR / RRXP pages, DX spots, WSJT-X, N1MM+ and loggers cannot tune the rig outside the amateur bands. The dials of the rig, TMate2 and RC-28 are not limited.'],
   ['iaru_margin_khz','Allowed outside the band edges (kHz)','num',null,'default 50: with region 1, 40 m is 6950-7250 kHz; 0 = exact band limits'],
   ['sdr_hold_on_tx','Hold the SDR frequency while the rig transmits','yn',null,'for FT8 programs that move the rig during TX (WSJT-X split Fake It): SDR and RRXP pages stay on the receive frequency. In DATA modes they follow the rig dial 1.5 s later, and a move of exactly 500, 1000 or 1500 Hz (Fake It) after 15 s. Not with the HRD backends.'],
-  ['antenna_per_band','Antenna per band','txt',null,'Yaesu through OmniRig, e.g. 1, 60m=4, 6m=4 = antenna 4 on 60 m and 6 m, antenna 1 on all other bands; empty = off. Set at the start and at every band change of VFO A or B, never during TX. An antenna chosen by hand stays until the next band change.',['omnirig']],
   ['write_hold','Write hold (s)','num',null,'increase when the frequency jumps back'],
  ]},
  {t:'TMate2',s:'tmate2',f:[
@@ -674,13 +682,13 @@ function field(sec,d){const [k,label,type,opts,hint]=d;const id=`f_${sec}_${k}`;
 async function loadForms(){
   values=await API.ini_values();comList=await API.list_com_ports();const info=await API.info();$('inipath').textContent=info.ini;
   $('forms').innerHTML=F.map(g=>`<div class="card"><h3>${g.t}</h3><div class="grid">${g.f.map(d=>field(g.s,d)).join('')}</div></div>`).join('');
-  $('f_rig_backend').onchange=showBackend;showBackend();renderModeMap();loadLogins();loadBrowsers();$('raw').value=await API.ini_raw();}
+  $('f_rig_backend').onchange=showBackend;showBackend();renderModeMap();renderAnt();loadLogins();loadBrowsers();$('raw').value=await API.ini_raw();}
 function showBackend(){const b=$('f_rig_backend').value;document.querySelectorAll('[data-show]').forEach(e=>{
   const s=e.dataset.show;e.style.display=!s||s.split(',').includes(b)?'':'none';});}
 async function saveForms(restart){const out={};for(const g of F){for(const d of g.f){const el=$(`f_${g.s}_${d[0]}`);
   if(!el||el.parentElement.style.display==='none')continue;const old=(values[g.s]||{})[d[0]];
   if(el.value!==(old??'')){(out[g.s]=out[g.s]||{})[d[0]]=el.value;}}}
-  collectModeMap(out);if(!Object.keys(out).length){toast('no changes');if(restart)await eng('restart');return;}
+  collectModeMap(out);collectAnt(out);if(!Object.keys(out).length){toast('no changes');if(restart)await eng('restart');return;}
   const r=await API.save_values(out);toast(r.msg);await loadForms();if(restart)await eng('restart');}
 function toggleRaw(){const c=$('rawcard');c.style.display=c.style.display==='none'?'':'none';}
 async function saveRaw(){const r=await API.save_raw($('raw').value);toast(r.msg);loadForms();}
@@ -701,6 +709,33 @@ function collectModeMap(out){if(!$('mmr_cw'))return;const old=values.modemap||{}
     const want=$(p+m).value,key=k+m,cur=(old[key]||'').toLowerCase();
     if(want===m){if(cur)(out.modemap=out.modemap||{})[key]='\u0000DEL';}
     else if(want!==cur)(out.modemap=out.modemap||{})[key]=want;}}
+/* ---------------- antenna matrix (1.4.38) ---------------- */
+const AB=['160','80','60','40','30','20','17','15','12','10','6'];
+const AO=['','1','2','3','4','1+rx','2+rx','3+rx','4+rx'];
+let antWas={a:'',b:''};
+function antParse(t){const m={};for(const it of (t||'').toLowerCase().replace(/\s*([=:+])\s*/g,'$1').split(/[,;\s]+/)){
+  const x=/^(?:([a-z0-9]+)[=:])?([1-4](?:\+rx)?)$/.exec(it);if(x)m[(x[1]||'').replace(/^default$/,'').replace(/m+$/,'')]=x[2];}
+  return Object.fromEntries(AB.map(b=>[b,m[b]||m['']||'']));}
+function antText(v){const g=AB.map(b=>$(`ant_${v}_${b}`).value);if(g.every(x=>!x))return '';
+  if(g.some(x=>!x))return AB.map((b,i)=>g[i]&&`${b}m=${g[i]}`).filter(Boolean).join(', ');
+  const n=x=>g.filter(y=>y===x).length,d=g.reduce((p,x)=>n(x)>n(p)?x:p);
+  return [d,...AB.map((b,i)=>g[i]!==d&&`${b}m=${g[i]}`).filter(Boolean)].join(', ');}
+function antSel(id,cur,all){return `<select id="${id}" style="width:auto">${all?'<option value="-">set all bands...</option>':''}${AO.map(o=>`<option value="${o}" ${!all&&o===cur?'selected':''}>${o?'ANT '+o.replace('+rx',' + RX'):'no change'}</option>`).join('')}</select>`;}
+function antB(){return $('ant_same').checked?'same':antText('b')||'off';}
+function antSync(){const s=$('ant_same').checked;$('ant_all_b').disabled=s;
+  for(const b of AB){const e=$('ant_b_'+b);e.disabled=s;if(s)e.value=$('ant_a_'+b).value;}}
+function renderAnt(){const r=values.rig||{},rb=(r.antenna_per_band_b||'').trim().toLowerCase(),same=!rb||rb==='same';
+  const a=antParse(r.antenna_per_band),b=same?a:antParse(rb);
+  $('antmatrix').innerHTML='<tr><th>Band</th><th>VFO A</th><th>VFO B</th></tr>'+
+    `<tr><td>All</td><td>${antSel('ant_all_a','',1)}</td><td>${antSel('ant_all_b','',1)}</td></tr>`+
+    AB.map(x=>`<tr><td><b>${x} m</b></td><td>${antSel('ant_a_'+x,a[x])}</td><td>${antSel('ant_b_'+x,b[x])}</td></tr>`).join('');
+  $('ant_same').checked=same;$('ant_same').onchange=antSync;
+  for(const v of ['a','b'])$('ant_all_'+v).onchange=e=>{if(e.target.value!=='-')for(const x of AB)$(`ant_${v}_${x}`).value=e.target.value;e.target.value='-';antSync();};
+  for(const x of AB)$('ant_a_'+x).onchange=antSync;
+  antSync();antWas={a:antText('a'),b:antB()};}
+function collectAnt(out){if(!$('ant_a_160'))return;const now={a:antText('a'),b:antB()};
+  if(now.a!==antWas.a)(out.rig=out.rig||{}).antenna_per_band=now.a;
+  if(now.b!==antWas.b)(out.rig=out.rig||{}).antenna_per_band_b=now.b;}
 /* ---------------- browser ---------------- */
 async function loadBm(){bms=await API.bookmarks();renderBm();}
 function renderBm(){$('bml').innerHTML=bms.map((b,i)=>`<div class="bm"><span class="n">${esc(b.name)}</span><span class="u">${esc(b.url)}</span>

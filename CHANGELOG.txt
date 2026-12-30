@@ -1,12 +1,15 @@
 RRXP communicator - change log
 ==============================
 1.4.38  2026-12-30
-- New option "Antenna per band" (Settings > Rig connection, [rig] antenna_per_band,
-  --antenna-per-band), default off, backend omnirig with a Yaesu: "1, 60m=4, 6m=4"
-  selects antenna 4 on 60 m and 6 m and antenna 1 on all other amateur bands.
-  Sent through OmniRig (AN0x; for VFO A, AN1x; for VFO B on an FTDX-9000 / 101) when
-  the engine starts and at every band change, 1 s after it, never while the rig
-  transmits. An antenna chosen by hand stays until the next band change. The log
+- New option "Antenna per band" (Settings, backend omnirig with a Yaesu), default off:
+  a table with the antenna input per band for VFO A and VFO B (or VFO B the same as
+  VFO A). INI: [rig] antenna_per_band = 1, 60m=4, 6m=4 (antenna 4 on 60 m and 6 m,
+  antenna 1 on all other amateur bands), antenna_per_band_b = same | off | list;
+  --antenna-per-band, --antenna-per-band-b. VFO B on an FTDX-9000 / 101 only.
+  Sent through OmniRig (AN0x; / AN1x;) when the engine starts and at every band
+  change, 1 s after it, never while the rig transmits. An antenna chosen by hand
+  stays until the next band change. An RX antenna switched on by hand is put back
+  on after the change; "4+rx" switches the RX antenna on for that band. The log
   shows each change and whether the rig confirmed it.
 
 1.4.37  2026-12-29

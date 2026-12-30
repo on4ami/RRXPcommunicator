@@ -1,8 +1,8 @@
 RRXP communicator - Windows 7 edition - change log
 ===================================================
 1.4.38-win7.1  2026-12-30
-- same as 1.4.38: option to select the antenna input of a Yaesu per band through OmniRig
-  (Settings > Rig connection, [rig] antenna_per_band = 1, 60m=4, 6m=4, default off)
+- same as 1.4.38: antenna input of a Yaesu per band through OmniRig, table for VFO A and
+  VFO B (Settings > Antenna per band, [rig] antenna_per_band / antenna_per_band_b, default off)
 
 1.4.37-win7.1  2026-12-29
 - same as 1.4.37: zoom in the built-in browser with Ctrl+Shift+mouse wheel instead of Ctrl+mouse wheel

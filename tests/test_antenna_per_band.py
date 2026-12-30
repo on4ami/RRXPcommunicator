@@ -32,15 +32,21 @@ class FakeRig:
     def __init__(self, backend, rig_type="FTDX-9000V6_safe"):
         self.b, self.RigType = backend, rig_type
         self.sent, self.ant, self.tx, self.deaf = [], {"0": "2", "1": "2"}, "0", False
+        self.rx, self.short, self.mute = {"0": False, "1": False}, False, False
 
     def SendCustomCommand(self, cmd, length, end):
         self.sent.append(cmd)
         if cmd == "TX;":
             self.b._on_custom_reply(1, cmd, f"TX{self.tx};")
         elif cmd.startswith("AN") and len(cmd) == 5 and not self.deaf:
-            self.ant[cmd[2]] = cmd[3]
-        elif cmd.startswith("AN") and len(cmd) == 4:
-            self.b._on_custom_reply(1, cmd, f"AN{cmd[2]}{self.ant[cmd[2]]};")
+            if cmd[3] == "5":
+                self.rx[cmd[2]] = True
+            else:
+                self.ant[cmd[2]], self.rx[cmd[2]] = cmd[3], False
+        elif cmd.startswith("AN") and len(cmd) == 4 and not self.mute:
+            y, rx = self.ant[cmd[2]], self.rx[cmd[2]]
+            y = y if not rx else "5" if self.short else str(int(y) + 4)     # two editions of the CAT book
+            self.b._on_custom_reply(1, cmd, f"AN{cmd[2]}{y};")
 
     def sets(self):
         return [c for c in self.sent if c.startswith("AN") and len(c) == 5]
@@ -53,7 +59,7 @@ class Cases:
         p = mock.patch.object(r.time, "monotonic", lambda: self.now)
         p.start()
         self.addCleanup(p.stop)
-        r.ANTENNAS, r.SDR_HOLD_TX = r.parse_antennas("1, 60m=4, 6m=4"), False
+        r.ANTENNAS, r.SDR_HOLD_TX = r.antennas_from_ini("1, 60m=4, 6m=4", "same"), False
         self.addCleanup(setattr, r, "ANTENNAS", {})
         self.make()
 
@@ -79,7 +85,8 @@ class Cases:
             self.assertEqual(p(text), want, text)
         for text in ("", None, "off", "no"):
             self.assertEqual(p(text), {})
-        for text in ("5", "61m=4", "6m=", "60m=0", "1, 2", "6m=4, 6m=1", "x"):
+        self.assertEqual(p("1, 160m = 2 + RX"), {"": "1", "160": "2+rx"})
+        for text in ("5", "rx", "5+rx", "61m=4", "6m=", "60m=0", "1, 2", "6m=4, 6m=1", "x"):
             with self.assertRaises(ValueError, msg=text):
                 p(text)
 
@@ -126,8 +133,62 @@ class Cases:
         self.rig.deaf = True
         with self.assertLogs(self.r.LOG, "WARNING") as log:
             self.run_for(20, 50313)
-        self.assertEqual(self.rig.sets(), ["AN04;"] * 3)
+        self.assertEqual(self.rig.sets(), ["AN04;"] * 5)
         self.assertIn("did not confirm antenna 4", log.output[0])
+
+    def test_no_answers_still_sets_the_antenna(self):
+        self.rig.mute = True
+        with self.assertLogs(self.r.LOG, "WARNING"):
+            self.run_for(20, 50313)
+        self.assertEqual(self.rig.ant["0"], "4")
+
+    def test_rx_antenna_by_hand_stays_on(self):
+        for short in (False, True):
+            with self.subTest(short=short):
+                self.make()
+                self.rig.short = short
+                self.run_for(3, 14074)
+                self.rig.rx["0"] = True
+                self.run_for(3, 14200)
+                for khz, ant in ((50313, "4"), (7074, "1")):
+                    self.run_for(4, khz)
+                    self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), (ant, True))
+                    self.assertIsNone(self.b._ant["A"]["want"])
+                self.rig.rx["0"] = False
+                self.run_for(3, 14074)
+                self.assertFalse(self.rig.rx["0"])
+
+    def test_rx_antenna_on_the_main_antenna_is_not_trusted(self):
+        """Answer 5 can hide ANT 4: antenna 1 must still be sent."""
+        self.rig.short, self.rig.ant["0"], self.rig.rx["0"] = True, "4", True
+        self.run_for(4, 14074)
+        self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), ("1", True))
+
+    def test_rx_antenna_per_band(self):
+        self.r.ANTENNAS = self.r.antennas_from_ini("1, 160m=2+rx", "")
+        for short in (False, True):
+            self.make()
+            self.rig.short = short
+            for khz, want in ((1840, ("2", True)), (7074, ("1", False)), (1840, ("2", True))):
+                self.run_for(4, khz)
+                self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), want)
+                self.assertIsNone(self.b._ant["A"]["want"])
+
+    def test_vfo_b_own_list_or_off(self):
+        self.r.ANTENNAS = self.r.antennas_from_ini("1, 6m=4", "3")
+        self.make()
+        self.run_for(4, 14074, 50313)
+        self.assertEqual(self.rig.ant, {"0": "1", "1": "3"})
+        self.r.ANTENNAS = self.r.antennas_from_ini("1", "off")
+        self.make()
+        self.run_for(4, 14074, 50313)
+        self.assertEqual(self.rig.ant, {"0": "1", "1": "2"})
+        self.assertEqual(self.r.antennas_from_ini("", "same"), {})
+
+    def test_other_yaesu_has_no_vfo_b_antenna(self):
+        self.make("FTDX-3000")
+        self.run_for(4, 14074, 50313)
+        self.assertEqual(self.rig.ant, {"0": "1", "1": "2"})
 
     def test_no_extra_cat_traffic_when_idle(self):
         self.run_for(5, 14074, 14080)
