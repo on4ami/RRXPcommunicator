@@ -30,13 +30,18 @@ def _load(path: Path, name: str):
     return mod
 
 
+RIGS = (("p4", False), ("p4", True), ("long", False), ("long", True), ("short", False))
+
+
 class FakeRig:
     """FTDX-9000 behind OmniRig: remembers the antenna of each VFO and answers AN; and TX;."""
 
     def __init__(self, backend, rig_type="FTDX-9000V6_safe"):
         self.b, self.RigType = backend, rig_type
         self.sent, self.ant, self.tx, self.deaf = [], {"0": "2", "1": "2"}, "0", False
-        self.rx, self.short, self.mute = {"0": False, "1": False}, False, False
+        self.rx, self.mute = {"0": False, "1": False}, False
+        # answer format, and whether AN05 toggles (the main antenna then leaves the RX antenna alone)
+        self.fmt, self.toggle = "p4", False
 
     def SendCustomCommand(self, cmd, length, end):
         self.sent.append(cmd)
@@ -44,12 +49,16 @@ class FakeRig:
             self.b._on_custom_reply(1, cmd, f"TX{self.tx};")
         elif cmd.startswith("AN") and len(cmd) == 5 and not self.deaf:
             if cmd[3] == "5":
-                self.rx[cmd[2]] = True
+                self.rx[cmd[2]] = not self.rx[cmd[2]] if self.toggle else True
             else:
-                self.ant[cmd[2]], self.rx[cmd[2]] = cmd[3], False
+                self.ant[cmd[2]] = cmd[3]
+                self.rx[cmd[2]] = self.rx[cmd[2]] and self.toggle
         elif cmd.startswith("AN") and len(cmd) == 4 and not self.mute:
             y, rx = self.ant[cmd[2]], self.rx[cmd[2]]
-            y = y if not rx else "5" if self.short else str(int(y) + 4)     # two editions of the CAT book
+            if self.fmt == "p4":                    # FTDX-9000D: AN040; other programs' answers around it
+                self.b._on_custom_reply(1, cmd, f"RM07028;AN{cmd[2]}{y}{int(rx)};RM08032;")
+                return
+            y = y if not rx else "5" if self.fmt == "short" else str(int(y) + 4)     # CAT book editions
             self.b._on_custom_reply(1, cmd, f"AN{cmd[2]}{y};")
 
     def sets(self):
@@ -148,10 +157,10 @@ class Cases:
         self.assertEqual(self.rig.ant["0"], "4")
 
     def test_rx_antenna_by_hand_stays_on(self):
-        for short in (False, True):
-            with self.subTest(short=short):
+        for fmt, toggle in RIGS:
+            with self.subTest(fmt=fmt, toggle=toggle):
                 self.make()
-                self.rig.short = short
+                self.rig.fmt, self.rig.toggle = fmt, toggle
                 self.run_for(3, 14074)
                 self.rig.rx["0"] = True
                 self.run_for(3, 14200)
@@ -165,15 +174,15 @@ class Cases:
 
     def test_rx_antenna_on_the_main_antenna_is_not_trusted(self):
         """Answer 5 can hide ANT 4: antenna 1 must still be sent."""
-        self.rig.short, self.rig.ant["0"], self.rig.rx["0"] = True, "4", True
+        self.rig.fmt, self.rig.ant["0"], self.rig.rx["0"] = "short", "4", True
         self.run_for(4, 14074)
         self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), ("1", True))
 
     def test_rx_antenna_per_band(self):
         self.r.ANTENNAS = self.r.antennas_from_ini("1, 160m=2+rx", "")
-        for short in (False, True):
+        for fmt, toggle in RIGS:
             self.make()
-            self.rig.short = short
+            self.rig.fmt, self.rig.toggle = fmt, toggle
             for khz, want in ((1840, ("2", True)), (7074, ("1", False)), (1840, ("2", True))):
                 self.run_for(4, khz)
                 self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), want)
@@ -197,27 +206,27 @@ class Cases:
 
     def test_dashboard_without_automatic_selection(self):
         self.r.ANTENNAS = {}
-        for short in (False, True):
-            with self.subTest(short=short):
+        for fmt, toggle in RIGS:
+            with self.subTest(fmt=fmt, toggle=toggle):
                 self.make()
-                self.rig.short, self.rig.ant = short, {"0": "4", "1": "3"}
+                self.rig.fmt, self.rig.toggle, self.rig.ant = fmt, toggle, {"0": "4", "1": "3"}
                 self.run_for(4, 50313, 14074)
                 shown = lambda: {v: (x["ant"], x["rx"]) for v, x in self.r.RIG_ANTENNAS.items()}
                 self.assertEqual(shown(), {"A": (4, False), "B": (3, False)})
                 self.b.request_rx_antenna("A", True)
-                self.run_for(2, 50313, 14074)
+                self.run_for(5, 50313, 14074)
                 self.assertEqual(shown(), {"A": (4, True), "B": (3, False)})
                 self.b.request_rx_antenna("A", False)
-                self.run_for(2, 50313, 14074)
+                self.run_for(5, 50313, 14074)
                 self.assertEqual(shown(), {"A": (4, False), "B": (3, False)})
                 self.assertEqual(self.rig.ant, {"0": "4", "1": "3"})
-                self.assertEqual(self.rig.sets(), ["AN05;", "AN04;"])
+                self.assertEqual(self.rig.sets(), ["AN05;", "AN04;"] + ["AN05;"] * toggle)
 
     def test_rx_button_stays_on_over_band_changes_and_can_undo_the_matrix(self):
         self.r.ANTENNAS = self.r.antennas_from_ini("1, 160m=2+rx, 6m=4", "off")
-        for short in (False, True):
+        for fmt, toggle in RIGS:
             self.make()
-            self.rig.short = short
+            self.rig.fmt, self.rig.toggle = fmt, toggle
             self.run_for(4, 1840)
             self.b.request_rx_antenna("A", False)
             self.run_for(5, 1840)
@@ -247,7 +256,7 @@ class Cases:
     def test_rx_off_with_unknown_main_antenna_is_refused(self):
         self.r.ANTENNAS = {}
         self.make()
-        self.rig.short, self.rig.ant["0"], self.rig.rx["0"] = True, "3", True
+        self.rig.fmt, self.rig.ant["0"], self.rig.rx["0"] = "short", "3", True
         self.run_for(4, 14074)
         self.assertEqual(self.r.RIG_ANTENNAS["A"]["ant"], None)
         self.b.request_rx_antenna("A", False)
@@ -261,9 +270,48 @@ class Cases:
         self.rig.mute = True
         self.run_for(60, 14074)
         self.assertEqual(self.rig.sent, ["AN0;"] * self.b.ANT_UNREAD_MAX)
-        self.assertEqual(self.r.RIG_ANTENNAS, {})
+        self.assertEqual(self.r.RIG_ANTENNAS, {"A": {"ant": None, "rx": None, "pending": False}})
         self.make("FTDX10")
         self.assertEqual(self.b._ant, {})
+
+    def test_answers_of_the_real_ftdx9000d(self):
+        """Read from Patrick's rig on 2026-12-30: 1.4.38 test b did not understand them."""
+        self.r.ANTENNAS = {}
+        self.make()
+        self.rig.mute = True
+        self.b.follow_antennas({"A": 5357, "B": 1840})
+        self.b._on_custom_reply(1, b"AN0;", b"RM07028;AN040;RM08032;RM09036;")
+        self.b._on_custom_reply(1, b"AN1;", b"AN110;")
+        self.b.follow_antennas({"A": 5357, "B": 1840})
+        self.assertEqual({v: (x["ant"], x["rx"]) for v, x in self.r.RIG_ANTENNAS.items()},
+                         {"A": (4, False), "B": (1, False)})
+        with self.assertLogs(self.r.LOG, "INFO") as log:
+            self.b._on_custom_reply(1, b"AN0;", b"?;")
+        self.assertIn("not understood: ?;", log.output[0])
+
+    def test_lost_answers_do_not_toggle_the_rx_antenna_back(self):
+        for band_change in (False, True):
+            self.r.ANTENNAS = self.r.antennas_from_ini("1, 160m=1+rx", "off")
+            self.make()
+            self.rig.toggle = True
+            self.run_for(4, 14074)
+            n, real = [0], self.rig.SendCustomCommand
+
+            def lossy(cmd, length, end):         # the first question after AN05 gets no answer
+                if cmd == "AN05;":
+                    n[0] += 1
+                self.rig.mute = n[0] == 1 and len(cmd) == 4 and not lossy.lost
+                lossy.lost = lossy.lost or self.rig.mute
+                real(cmd, length, end)
+
+            lossy.lost = False
+            self.rig.SendCustomCommand = lossy
+            if not band_change:
+                self.b.request_rx_antenna("A", True)
+            self.run_for(12, 1840 if band_change else 14074)
+            self.assertTrue(lossy.lost)
+            self.assertEqual(n[0], 1)
+            self.assertTrue(self.rig.rx["0"])
 
     def test_http(self):
         r = self.r

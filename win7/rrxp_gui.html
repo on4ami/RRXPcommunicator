@@ -398,7 +398,7 @@ async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)to
 let antHtml='';
 function showAnt(s){const a=(s.running&&s.antennas)||{},k=['A','B'].filter(v=>a[v]);
   $('antlbl').style.display=$('antdash').style.display=k.length?'':'none';
-  const h=k.map(v=>{const x=a[v];return `<span class="small">VFO ${v}</span><span class="pill" id="antnow${v}" title="antenna reported by the rig">${x.ant?'ANT '+x.ant:'ANT ?'}${x.rx?' + RX':''}</span>`+
+  const h=k.map(v=>{const x=a[v];if(x.rx==null)return `<span class="small">VFO ${v}: the rig does not report its antenna</span>`;return `<span class="small">VFO ${v}</span><span class="pill" id="antnow${v}" title="antenna reported by the rig">${x.ant?'ANT '+x.ant:'ANT ?'}${x.rx?' + RX':''}</span>`+
     `<button class="btn ${x.rx?'green':'sec'}" id="antrx${v}" ${x.pending?'disabled':''} style="margin-right:12px" title="switch the RX antenna of VFO ${v} ${x.rx?'off':'on'}; not during TX" onclick="rxAnt('${v}',${!x.rx})">RX ANT ${x.rx?'on':'off'}</button>`;}).join('');
   if(h!==antHtml){antHtml=h;$('antdash').innerHTML=h;}}
 async function rxAnt(v,on){const b=$('antrx'+v);if(b)b.disabled=true;antHtml='';const r=await API.set_rx_antenna(v,on);
