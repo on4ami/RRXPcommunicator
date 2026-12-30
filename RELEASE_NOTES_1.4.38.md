@@ -16,7 +16,7 @@ Release date: 2026-12-30
 - The log shows each change and whether the rig confirmed it.
 - **Set the antenna automatically per band** switches the automatic selection on or off; the table is kept
   (`[rig] antenna_auto = yes | no`).
-- The band switching was tried on an FTDX-9000D; the RX antenna part not yet.
+- Tried on an FTDX-9000D: at a band change the RX antenna goes off for a moment and comes back on. Other rigs not tested.
   That rig answers `AN040;` (VFO, antenna, RX antenna 0/1), one digit more than its CAT book says; both forms are read.
 
 ## Antenna on the Dashboard
