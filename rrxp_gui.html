@@ -721,8 +721,10 @@ function showBackend(){const b=$('f_rig_backend').value;document.querySelectorAl
 async function saveForms(restart){const out={};for(const g of F){for(const d of g.f){const el=$(`f_${g.s}_${d[0]}`);
   if(!el||el.parentElement.style.display==='none')continue;const old=(values[g.s]||{})[d[0]];
   if(el.value!==(old??'')){(out[g.s]=out[g.s]||{})[d[0]]=el.value;}}}
-  collectModeMap(out);collectAnt(out);if(!Object.keys(out).length){toast('no changes');if(restart)await eng('restart');return;}
-  const r=await API.save_values(out);toast(r.msg);await loadForms();if(restart)await eng('restart');}
+  collectModeMap(out);collectAnt(out);if(!Object.keys(out).length){toast('no changes');if(restart)await restartToDash();return;}
+  const r=await API.save_values(out);toast(r.msg);await loadForms();if(restart)await restartToDash();}
+// Save & restart engine closes Settings (1.4.40); the Dashboard shows the engine coming back.
+async function restartToDash(){showPage('dash');await eng('restart');}
 function toggleRaw(){const c=$('rawcard');c.style.display=c.style.display==='none'?'':'none';}
 async function saveRaw(){const r=await API.save_raw($('raw').value);toast(r.msg);loadForms();}
 

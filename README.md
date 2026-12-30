@@ -1,7 +1,11 @@
-# RRXP Communicator – v1.4.39
+# RRXP Communicator – v1.4.40
 
-Huidige versie: **1.4.39** (Windows 7-editie 1.4.39-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.40** (Windows 7-editie 1.4.40-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.40
+- **Terug naar het Dashboard na opslaan**: **Save & restart engine** sluit Settings en opent het Dashboard, waar je de
+  engine ziet herstarten. **Save settings** (zonder herstart) blijft in Settings.
 
 ## Nieuw in 1.4.39
 - **Quick open in de externe browser**: op het Dashboard opent Ctrl + linksklik de link in de externe browser op VFO A

@@ -1,5 +1,9 @@
 RRXP communicator - change log
 ==============================
+1.4.40  2026-12-30
+- Settings: "Save & restart engine" now closes Settings and returns to the Dashboard,
+  where the engine is seen restarting. "Save settings" stays on the Settings page.
+
 1.4.39  2026-12-30
 - Dashboard Quick open: Ctrl + left-click opens the bookmark in the external browser
   on VFO A, Ctrl + right-click on VFO B. Clicks without Ctrl are unchanged. For the VFO
