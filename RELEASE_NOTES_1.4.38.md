@@ -4,7 +4,7 @@ Release date: 2026-12-30
 
 ## Antenna per band (Yaesu through OmniRig)
 
-- New card in Settings > **Antenna per band**, default off: a table with a row per band and a column for VFO A and VFO B.
+- New card in Settings > **Antenna per band**, empty = nothing is switched: a table with a row per band and a column for VFO A and VFO B.
   Choices: no change, ANT 1-4, or ANT 1-4 + RX. "All" fills a column; "VFO B the same as VFO A" keeps both equal.
 - INI: `[rig] antenna_per_band = 1, 60m=4, 6m=4` = antenna 4 on 60 m and 6 m, antenna 1 on all other amateur bands;
   `antenna_per_band_b = same`, `off` or a list of its own. VFO B is switched on the FTDX-9000 and FTDX-101 only.
@@ -14,7 +14,17 @@ Release date: 2026-12-30
 - **RX antenna**: switched on by hand it stays on, also after a band change; `ANT n + RX` switches it on for that band
   and off again on the next band.
 - The log shows each change and whether the rig confirmed it.
-- Not yet tested on a real rig.
+- **Set the antenna automatically per band** switches the automatic selection on or off; the table is kept
+  (`[rig] antenna_auto = yes | no`).
+- The band switching was tried on an FTDX-9000D; the RX antenna part not yet.
+
+## Antenna on the Dashboard
+
+- The row **Antenna** shows the antenna in use for VFO A and B as the rig reports it, e.g. `ANT 4 + RX`.
+- The button **RX ANT** switches the RX antenna on or off for that VFO, also without the automatic selection.
+  Not during TX: it waits up to 15 s for the end of the transmission.
+- Shown for Yaesu rigs with an antenna command through OmniRig (FTDX-9000, FTDX-101, FT-2000, FT-950,
+  FTDX-5000, FTDX-3000, FTDX-1200). The rig is asked every 3 s.
 
 ## Windows 7
 

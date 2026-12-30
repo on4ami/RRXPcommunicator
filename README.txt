@@ -71,6 +71,7 @@ INI (rrxp_communicator.ini in the install folder)
                iaru_margin_khz = 50: kHz still allowed outside the band edges
                sdr_hold_on_tx = yes | no: SDR / RRXP pages keep their frequency while the
                rig transmits, for FT8 split "Fake It" (default no; not with hrd / hrdip)
+               antenna_auto = yes | no: use the antenna lists below (default yes)
                antenna_per_band = 1, 60m=4, 6m=4: antenna input of a Yaesu per band,
                backend omnirig only (1 = all other bands; 4+rx = also the RX antenna;
                empty = off, default); antenna_per_band_b = same | off | list for VFO B

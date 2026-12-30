@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import threading
 import types
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -69,8 +73,9 @@ class Cases:
         b._omni_events = object()
         b._raw_last = {"Tx": b.PM_RX}
         self.rig = b.rig = FakeRig(b, rig_type)
-        b._setup_tx_query()
+        self.r.set_rig_antennas({})
         b._setup_antennas()
+        b._setup_tx_query()
 
     def run_for(self, seconds, a, b=None):
         for _ in range(int(seconds / 0.2)):
@@ -190,11 +195,112 @@ class Cases:
         self.run_for(4, 14074, 50313)
         self.assertEqual(self.rig.ant, {"0": "1", "1": "2"})
 
+    def test_dashboard_without_automatic_selection(self):
+        self.r.ANTENNAS = {}
+        for short in (False, True):
+            with self.subTest(short=short):
+                self.make()
+                self.rig.short, self.rig.ant = short, {"0": "4", "1": "3"}
+                self.run_for(4, 50313, 14074)
+                shown = lambda: {v: (x["ant"], x["rx"]) for v, x in self.r.RIG_ANTENNAS.items()}
+                self.assertEqual(shown(), {"A": (4, False), "B": (3, False)})
+                self.b.request_rx_antenna("A", True)
+                self.run_for(2, 50313, 14074)
+                self.assertEqual(shown(), {"A": (4, True), "B": (3, False)})
+                self.b.request_rx_antenna("A", False)
+                self.run_for(2, 50313, 14074)
+                self.assertEqual(shown(), {"A": (4, False), "B": (3, False)})
+                self.assertEqual(self.rig.ant, {"0": "4", "1": "3"})
+                self.assertEqual(self.rig.sets(), ["AN05;", "AN04;"])
+
+    def test_rx_button_stays_on_over_band_changes_and_can_undo_the_matrix(self):
+        self.r.ANTENNAS = self.r.antennas_from_ini("1, 160m=2+rx, 6m=4", "off")
+        for short in (False, True):
+            self.make()
+            self.rig.short = short
+            self.run_for(4, 1840)
+            self.b.request_rx_antenna("A", False)
+            self.run_for(5, 1840)
+            self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), ("2", False))
+            self.b.request_rx_antenna("A", True)
+            self.run_for(5, 1840)
+            self.run_for(5, 50313)
+            self.assertEqual((self.rig.ant["0"], self.rig.rx["0"]), ("4", True))
+
+    def test_rx_button_waits_for_the_end_of_tx(self):
+        self.run_for(4, 14074)
+        self.rig.tx = "1"
+        self.b.request_rx_antenna("A", True)
+        self.run_for(5, 14074)
+        self.assertFalse(self.rig.rx["0"])
+        self.rig.tx = "0"
+        self.run_for(2, 14074)
+        self.assertTrue(self.rig.rx["0"])
+        self.rig.tx = "1"
+        self.b.request_rx_antenna("A", False)
+        with self.assertLogs(self.r.LOG, "WARNING"):
+            self.run_for(20, 14074)
+        self.rig.tx = "0"
+        self.run_for(5, 14074)
+        self.assertTrue(self.rig.rx["0"])            # given up, not done later
+
+    def test_rx_off_with_unknown_main_antenna_is_refused(self):
+        self.r.ANTENNAS = {}
+        self.make()
+        self.rig.short, self.rig.ant["0"], self.rig.rx["0"] = True, "3", True
+        self.run_for(4, 14074)
+        self.assertEqual(self.r.RIG_ANTENNAS["A"]["ant"], None)
+        self.b.request_rx_antenna("A", False)
+        with self.assertLogs(self.r.LOG, "WARNING"):
+            self.run_for(2, 14074)
+        self.assertEqual(self.rig.sets(), [])
+
+    def test_rig_without_answers_is_not_asked_forever(self):
+        self.r.ANTENNAS = {}
+        self.make("FTDX-3000")
+        self.rig.mute = True
+        self.run_for(60, 14074)
+        self.assertEqual(self.rig.sent, ["AN0;"] * self.b.ANT_UNREAD_MAX)
+        self.assertEqual(self.r.RIG_ANTENNAS, {})
+        self.make("FTDX10")
+        self.assertEqual(self.b._ant, {})
+
+    def test_http(self):
+        r = self.r
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), r._Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = f"http://127.0.0.1:{srv.server_port}"
+
+        def post(body, **headers):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(
+                        url + "/antenna", json.dumps(body).encode(), headers), timeout=3) as a:
+                    return a.status
+            except urllib.error.HTTPError as exc:
+                exc.close()
+                return exc.code
+
+        while not r._commands.empty():
+            r._commands.get_nowait()
+        self.assertEqual(post({"vfo": "A", "rx": True}), 409)
+        self.run_for(4, 50313, 14074)
+        with urllib.request.urlopen(url + "/vfos", timeout=3) as a:
+            self.assertEqual(json.load(a)["antennas"]["A"], {"ant": 4, "rx": False, "pending": False})
+        self.assertEqual(post({"vfo": "A", "rx": True}, Origin="https://evil.example"), 403)
+        self.assertEqual(post({"vfo": "C", "rx": True}), 409)
+        self.assertEqual(post({"vfo": "A", "rx": "yes"}), 409)
+        self.assertTrue(r._commands.empty())
+        self.assertEqual(post({"vfo": "B", "rx": True}), 200)
+        self.assertEqual(r._commands.get_nowait(), {"action": "rx_antenna", "vfo": "B", "on": True})
+
     def test_no_extra_cat_traffic_when_idle(self):
         self.run_for(5, 14074, 14080)
         self.rig.sent.clear()
         self.run_for(10, 14075, 14081)
-        self.assertEqual(self.rig.sent, [])
+        self.assertEqual(set(self.rig.sent), {"AN0;", "AN1;"})      # only read for the Dashboard, every 3 s
+        self.assertLessEqual(len(self.rig.sent), 8)
         self.assertEqual(self.b._pending, [])        # no TX events with sdr_hold_on_tx = no
 
     def test_offline_and_other_rigs(self):

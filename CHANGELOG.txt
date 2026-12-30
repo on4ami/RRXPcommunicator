@@ -11,6 +11,11 @@ RRXP communicator - change log
   stays until the next band change. An RX antenna switched on by hand is put back
   on after the change; "4+rx" switches the RX antenna on for that band. The log
   shows each change and whether the rig confirmed it.
+- The automatic selection can be switched off without losing the table: [rig]
+  antenna_auto = yes | no, --antenna-auto.
+- Dashboard: the antenna in use for VFO A and B as the rig reports it (read every 3 s
+  with AN0; / AN1;, Yaesu rigs with an antenna command through OmniRig), and an
+  "RX ANT" button that switches the RX antenna on or off, not during TX.
 
 1.4.37  2026-12-29
 - Built-in browser: zooming with the mouse wheel now needs Ctrl+Shift; plain

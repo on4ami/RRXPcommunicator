@@ -145,6 +145,8 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
         </div>
         <span class="lbl">Band</span>
         <div id="bands"></div>
+        <span class="lbl" id="antlbl" style="display:none">Antenna</span>
+        <div class="inl" id="antdash" style="display:none"></div>
       </div>
     </div>
     <div class="card">
@@ -270,8 +272,9 @@ h3.hrow{display:flex;align-items:center;gap:6px}h3.hrow .pill{font-size:11px;fon
       <h3>Antenna per band</h3>
       <div class="small" style="margin-bottom:8px">Antenna input of a Yaesu, set through OmniRig when the engine starts and
         when a VFO comes on another band; never during TX. An antenna chosen by hand on the rig stays until the next band
-        change. An RX antenna switched on by hand stays on, also after a band change; <b>+ RX</b> switches it on for that
-        band. VFO B: FTDX-9000 and FTDX-101 only. Save settings and restart the engine to apply.</div>
+        change. An RX antenna switched on by hand or with the RX ANT button on the Dashboard stays on, also after a band
+        change; <b>+ RX</b> switches it on for that band. Without the tick the table is kept but not used. VFO B: FTDX-9000 and FTDX-101 only. Save settings and restart the engine to apply.</div>
+      <label style="display:block;margin-bottom:6px"><input type="checkbox" id="ant_auto"> <b>Set the antenna automatically per band</b></label>
       <label class="small"><input type="checkbox" id="ant_same"> VFO B the same as VFO A</label>
       <table id="antmatrix" style="width:auto;margin-top:6px"></table>
     </div>
@@ -400,12 +403,21 @@ function updVfos(s){const act=(s.vfo||'A').toUpperCase();actVfo=act;
     e.textContent=vfoModes[v]||'-';e.classList.toggle('old',rx1!==v);
     e.title=rx1===v?'mode reported by the rig':'last mode seen for VFO '+v;}
   $('modeFor').textContent='VFO '+rx1;
-  $('vboxA').title=$('vboxB').title='RX VFO: '+(rx.length>1?'A+B (dual receive)':rx)+(s.rx_known?' (from the rig)':' (= active VFO)')+' / TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';}
+  $('vboxA').title=$('vboxB').title='RX VFO: '+(rx.length>1?'A+B (dual receive)':rx)+(s.rx_known?' (from the rig)':' (= active VFO)')+' / TX VFO: '+tx+(set==='AUTO'?(s.tx_known?' (from the rig)':' (= active VFO)'):' (Settings)')+' - click = make active';showAnt(s);}
 const vfoModes={};
 // rig mode names as on the radio (1.4.17): RTTY = RTTY-LSB, RTTY-R = RTTY-USB, DATA = PKT
 const MODE_LBL={'RTTY':'RTTY-L','RTTY-R':'RTTY-U','DATA-U':'PKT-U','DATA-L':'PKT-L'};
 async function bandQsy(khz){const r=await API.set_frequency(khz);if(!r.ok)toast(r.msg);}
 async function qsy(){const r=await API.set_frequency($('qsy').value);if(!r.ok)toast(r.msg);}
+// antenna in use per VFO, as reported by the rig, with an RX antenna button (1.4.38)
+let antHtml='';
+function showAnt(s){const a=(s.running&&s.antennas)||{},k=['A','B'].filter(v=>a[v]);
+  $('antlbl').style.display=$('antdash').style.display=k.length?'':'none';
+  const h=k.map(v=>{const x=a[v];return `<span class="small">VFO ${v}</span><span class="pill" id="antnow${v}" title="antenna reported by the rig">${x.ant?'ANT '+x.ant:'ANT ?'}${x.rx?' + RX':''}</span>`+
+    `<button class="btn ${x.rx?'green':'sec'}" id="antrx${v}" ${x.pending?'disabled':''} style="margin-right:12px" title="switch the RX antenna of VFO ${v} ${x.rx?'off':'on'}; not during TX" onclick="rxAnt('${v}',${!x.rx})">RX ANT ${x.rx?'on':'off'}</button>`;}).join('');
+  if(h!==antHtml){antHtml=h;$('antdash').innerHTML=h;}}
+async function rxAnt(v,on){const b=$('antrx'+v);if(b)b.disabled=true;antHtml='';const r=await API.set_rx_antenna(v,on);
+  toast(r.ok?`RX antenna VFO ${v} ${on?'on':'off'}...`:r.msg);}
 async function vfo(v){const r=await API.set_vfo(v);if(!r.ok)toast(r.msg);else toast('active VFO '+v);}
 const BANDS=[['160',1840],['80',3650],['60',5357],['40',7066],['30',10120],['20',14200],['17',18120],['15',21200],['12',24940],['10',28500]];
 $('bands').innerHTML=BANDS.map(b=>`<button class="btn sec" onclick="bandQsy(${b[1]})">${b[0]}m</button>`).join('');
@@ -733,7 +745,7 @@ function collectModeMap(out){if(!$('mmr_cw'))return;const old=values.modemap||{}
 /* ---------------- antenna matrix (1.4.38) ---------------- */
 const AB=['160','80','60','40','30','20','17','15','12','10','6'];
 const AO=['','1','2','3','4','1+rx','2+rx','3+rx','4+rx'];
-let antWas={a:'',b:''};
+let antWas={a:'',b:'',on:true};
 function antParse(t){const m={};for(const it of (t||'').toLowerCase().replace(/\s*([=:+])\s*/g,'$1').split(/[,;\s]+/)){
   const x=/^(?:([a-z0-9]+)[=:])?([1-4](?:\+rx)?)$/.exec(it);if(x)m[(x[1]||'').replace(/^default$/,'').replace(/m+$/,'')]=x[2];}
   return Object.fromEntries(AB.map(b=>[b,m[b]||m['']||'']));}
@@ -750,11 +762,13 @@ function renderAnt(){const r=values.rig||{},rb=(r.antenna_per_band_b||'').trim()
   $('antmatrix').innerHTML='<tr><th>Band</th><th>VFO A</th><th>VFO B</th></tr>'+
     `<tr><td>All</td><td>${antSel('ant_all_a','',1)}</td><td>${antSel('ant_all_b','',1)}</td></tr>`+
     AB.map(x=>`<tr><td><b>${x} m</b></td><td>${antSel('ant_a_'+x,a[x])}</td><td>${antSel('ant_b_'+x,b[x])}</td></tr>`).join('');
+  $('ant_auto').checked=!/^(no|false|off|0)$/i.test(r.antenna_auto||'');$('ant_auto').onchange=()=>{$('antmatrix').style.opacity=$('ant_auto').checked?'':'.5';};$('ant_auto').onchange();
   $('ant_same').checked=same;$('ant_same').onchange=antSync;
   for(const v of ['a','b'])$('ant_all_'+v).onchange=e=>{if(e.target.value!=='-')for(const x of AB)$(`ant_${v}_${x}`).value=e.target.value;e.target.value='-';antSync();};
   for(const x of AB)$('ant_a_'+x).onchange=antSync;
-  antSync();antWas={a:antText('a'),b:antB()};}
+  antSync();antWas={a:antText('a'),b:antB(),on:$('ant_auto').checked};}
 function collectAnt(out){if(!$('ant_a_160'))return;const now={a:antText('a'),b:antB()};
+  if($('ant_auto').checked!==antWas.on)(out.rig=out.rig||{}).antenna_auto=antWas.on?'no':'yes';
   if(now.a!==antWas.a)(out.rig=out.rig||{}).antenna_per_band=now.a;
   if(now.b!==antWas.b)(out.rig=out.rig||{}).antenna_per_band_b=now.b;}
 /* ---------------- browser ---------------- */

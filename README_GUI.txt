@@ -100,7 +100,11 @@ Settings > Rotator turns it off or changes the ports (Save + restart engine,
 then reopen the page). Only in the built-in browser, not in Chrome/Edge.
 
 ANTENNA PER BAND (new in 1.4.38, Yaesu through OmniRig)
-Settings > Antenna per band is a table with a row per band and a column for VFO A
+The Dashboard shows the antenna the rig reports for VFO A and B (row "Antenna")
+with a button "RX ANT" that switches the RX antenna on or off, also without the
+automatic selection. An RX antenna switched on there stays on after a band change.
+Settings > Antenna per band: "Set the antenna automatically per band" turns the
+automatic selection on or off. Below it is a table with a row per band and a column for VFO A
 and VFO B: no change, ANT 1-4, or ANT 1-4 + RX (also the RX antenna). "All" fills a
 column; "VFO B the same as VFO A" keeps both equal (VFO B: FTDX-9000 / 101 only).
 The antenna is set when the engine starts and when the VFO comes on another band,
