@@ -2290,7 +2290,8 @@ class Api:
                         v = json.loads(r.read().decode())
                     st.update(vfo_a_khz=v.get("a_khz"), vfo_b_khz=v.get("b_khz"),
                               vfo_tx=v.get("tx_vfo"), tx_known=v.get("tx_known"),
-                              vfo_rx=v.get("rx_vfo"), rx_known=v.get("rx_known"))
+                              vfo_rx=v.get("rx_vfo"), rx_known=v.get("rx_known"),
+                              antennas=v.get("antennas") or {})
                 except Exception:
                     pass
                 if ev and ev != __version__ and self._warned_version != ev:
@@ -2323,6 +2324,10 @@ class Api:
         except ValueError:
             return {"ok": False, "msg": "invalid frequency"}
         return self._post("/set", {"freq_khz": khz})
+
+    def set_rx_antenna(self, vfo, on):
+        """RX antenna on / off for VFO A or B (Yaesu through OmniRig, 1.4.38)."""
+        return self._post("/antenna", {"vfo": str(vfo), "rx": bool(on)})
 
     def set_frequency2(self, khz):
         """Tune the 2nd VFO (the one that is not active)."""

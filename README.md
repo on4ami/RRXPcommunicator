@@ -1,7 +1,15 @@
-# RRXP Communicator – v1.4.37
+# RRXP Communicator – v1.4.38
 
-Huidige versie: **1.4.37** (Windows 7-editie 1.4.37-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
+Huidige versie: **1.4.38** (Windows 7-editie 1.4.38-win7.1). Alle wijzigingen per versie staan in `CHANGELOG.txt`
 en `RELEASE_NOTES_<versie>.md`; de handleiding voor de GUI is `README_GUI.txt`.
+
+## Nieuw in 1.4.38
+- **Antenne per band via OmniRig** (Settings > Antenna per band, standaard uit): een tabel met per band de
+  antenne-ingang van een Yaesu voor VFO A en VFO B, bijvoorbeeld antenne 4 op 60 m en 6 m en antenne 1 op alle andere
+  banden. Wordt gezet bij elke bandwissel, nooit tijdens TX. Een met de hand gekozen antenne blijft tot de volgende
+  bandwissel; een met de hand ingeschakelde RX-antenne blijft aan. `ANT n + RX` schakelt de RX-antenne per band in.
+- **Antenne op het Dashboard**: de gebruikte antenne van VFO A en B zoals de rig ze meldt, met een knop **RX ANT** om de
+  RX-antenne in of uit te schakelen. Werkt ook als de automatische antennekeuze uit staat.
 
 ## Nieuw in 1.4.37
 - **Zoomen met de muis in de interne browser is nu Ctrl+Shift+muiswiel.** Ctrl+muiswiel alleen zoomt niet meer

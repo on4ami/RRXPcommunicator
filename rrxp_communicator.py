@@ -366,6 +366,55 @@ def spot_band(payload: dict) -> str:
     return next((name for lo, hi, name in _BAND_EDGES if lo <= khz <= hi), "")
 
 
+# --------------------------------------------------------------------------- #
+# Antenna per band (1.4.38): [rig] antenna_per_band = 1, 60m=4, 6m=4 (VFO A),
+# antenna_per_band_b = same | off | a list of its own (VFO B).
+# {"A": {band: antenna}, "B": ...}; band "" = every other amateur band, "4+rx" = also the RX antenna
+ANTENNAS: dict = {}
+
+
+def parse_antennas(text) -> dict:
+    """'1, 60m=4, 6m=4+rx' -> {"": "1", "60": "4", "6": "4+rx"}. Any mistake raises ValueError."""
+    text = (text or "").strip().lower()
+    if text in ("", "off", "no", "none"):
+        return {}
+    known, out = {name for _lo, _hi, name in _BAND_EDGES}, {}
+    for item in re.split(r"[,;\s]+", re.sub(r"\s*([=:+])\s*", r"\1", text).replace(":", "=").strip(" ,;")):
+        band, eq, ant = item.rpartition("=")
+        band = band.rstrip("m")
+        if band == "default":
+            band = ""
+        elif eq and band not in known:
+            raise ValueError(f"unknown band in '{item}'")
+        if not re.fullmatch(r"[1-4](\+rx)?", ant):
+            raise ValueError(f"antenna must be 1-4 or 1+rx - 4+rx in '{item}'")
+        if band in out:
+            raise ValueError(f"'{item}' is set twice")
+        out[band] = ant
+    return out
+
+
+def antennas_from_ini(text_a, text_b) -> dict:
+    """Both VFOs; VFO B empty or 'same' = the list of VFO A. A VFO without a list is left out."""
+    a = parse_antennas(text_a)
+    b = a if (text_b or "").strip().lower() in ("", "same") else parse_antennas(text_b)
+    return {v: m for v, m in (("A", a), ("B", b)) if m}
+
+
+def antenna_band(khz) -> str:
+    """Amateur band of a frequency ('60'), '' outside the bands."""
+    return next((name for lo, hi, name in _BAND_EDGES if khz and lo <= khz <= hi), "")
+
+
+# What the rig reports, for the Dashboard: {"A": {"ant": 4, "rx": False, "pending": False}, "B": ...}
+RIG_ANTENNAS: dict = {}
+
+
+def set_rig_antennas(ants: dict) -> None:
+    global RIG_ANTENNAS
+    RIG_ANTENNAS = ants
+
+
 def new_spot_queue(all_bands: bool) -> "queue.Queue":
     q = queue.Queue(maxsize=200 if all_bands else 100)
     q.all_bands = all_bands
@@ -568,7 +617,8 @@ def vfo_payload() -> dict:
             "b_khz": other if ACTIVE_VFO == "A" else act,
             "secondary_khz": other, "mode": st.get("mode"),
             "tx_vfo": TX_VFO_RIG or ACTIVE_VFO, "tx_known": TX_VFO_RIG is not None,
-            "rx_vfo": RX_VFO_RIG or ACTIVE_VFO, "rx_known": RX_VFO_RIG is not None}
+            "rx_vfo": RX_VFO_RIG or ACTIVE_VFO, "rx_known": RX_VFO_RIG is not None,
+            "antennas": RIG_ANTENNAS}
 
 
 def freq2_payload() -> dict:
@@ -1448,6 +1498,7 @@ class OmniRigBackend:
             LOG.info("omnirig: Rig%d connected", self.rig_no)
         self._setup_fr_query()
         self._setup_md_query()
+        self._setup_antennas()
         self._setup_tx_query()
 
     # ---- receive VFO from the rig (Yaesu FR; - 1.4.9) ----------------------------
@@ -1527,18 +1578,21 @@ class OmniRigBackend:
             rig_type = str(self.rig.RigType).upper()
         except Exception:
             rig_type = ""
-        if not SDR_HOLD_TX or not any(x in rig_type for x in self.MD_RIGS):
+        if not (SDR_HOLD_TX or self._ant) or not any(x in rig_type for x in self.MD_RIGS):
             return
         try:
             self._ensure_events()
             self._tx_on = True
-            LOG.info("omnirig: TX state read with TX; (sdr_hold_on_tx)")
+            LOG.info("omnirig: TX state read with TX; (%s)",
+                     "sdr_hold_on_tx" if SDR_HOLD_TX else "only before an antenna change")
         except Exception as exc:
             LOG.warning("omnirig: TX; query not available (%s) - TX state from OmniRig Tx", exc)
 
     def _poll_tx_state(self):
         """Ask TX; every 0.4 s, but never a second time while the answer is pending (max 2 s)."""
         now = time.monotonic()
+        if not SDR_HOLD_TX and not any(s["want"] or s["manual"] for s in self._ant.values()):
+            return
         if not self._tx_on or now < self._tx_next or (self._tx_sent and now - self._tx_sent < 2.0):
             return
         self._tx_next, self._tx_sent = now + 0.4, now
@@ -1547,6 +1601,212 @@ class OmniRigBackend:
         except Exception as exc:
             self._tx_on = self._tx_answered = False
             LOG.warning("omnirig: TX; query stopped (%s) - TX state from OmniRig Tx", exc)
+
+    # ---- antenna per band (Yaesu AN, 1.4.38) -----------------------------------
+    # Set ANxy; x = 0 main band (VFO A), 1 sub band (VFO B), y = 1-4 antenna 1-4, 5 RX antenna.
+    # Answer of an FTDX-9000D: ANxyr; r = 1 RX antenna on (AN040; also in the FTDX-5000 / FT-2000 CAT books).
+    # The FTDX-9000 CAT book has ANxy; instead, y = 5-8 antenna 1-4 with the RX antenna on, or 5 = RX antenna.
+    # Done once when a VFO comes on another band, so an antenna chosen by hand on the rig stays until the
+    # next band change. Never while the rig transmits.
+    # The rig is read first: an RX antenna that is on (chosen by hand) is put back on afterwards.
+    # The books do not say whether y = 5 switches on or toggles: it is only sent after an answer that
+    # shows it is needed, never repeated blindly.
+    AN_REPLY = re.compile(r"AN([01])([1-8])([01]?);")
+    AN_RIGS = ("9000", "101", "2000", "950", "5000", "3000", "1200")    # Yaesu rigs with the AN command
+    ANT_READ_S, ANT_UNREAD_MAX = 3.0, 5      # read for the Dashboard; stop when the rig never answers
+    ANT_MANUAL_S = 15.0
+    ANT_SETTLE_S = 1.0       # a misread frequency lasts one OmniRig poll: wait before switching
+    ANT_TRIES, ANT_RETRY_S = 6, 2.0
+    ANT_TX_WAIT_S = 3.0      # no answer to TX; for this long: rely on OmniRig's Tx
+    _ant: dict = {}
+    _ant_odd = None
+    _tx_last, _tx_last_ts = False, 0.0
+
+    def _setup_antennas(self):
+        """Yaesu rigs with an antenna command: read the antennas, and set them per band when asked."""
+        self._ant = {}
+        try:
+            rig_type = str(self.rig.RigType).upper()
+        except Exception:
+            rig_type = ""
+        if not (any(x in rig_type for x in self.MD_RIGS) and any(x in rig_type for x in self.AN_RIGS)):
+            if ANTENNAS:
+                LOG.warning("antenna_per_band: OmniRig rig type '%s' is not a Yaesu with an antenna command - "
+                            "antennas are not switched", rig_type)
+            return
+        try:
+            self._ensure_events()
+        except Exception as exc:
+            LOG.warning("omnirig: no answers from OmniRig (%s) - antennas are not read or switched", exc)
+            return
+        sub = "9000" in rig_type or "101" in rig_type                  # rigs with a sub band antenna
+        # main / rx_on = last answer of the rig (None = not known); rx_ours = RX antenna put on by "+rx"
+        self._ant = {v: {"band": "", "since": 0.0, "applied": "", "want": None, "next": 0.0, "rx_ours": False,
+                         "asked": False, "answer": None, "main": None, "rx_on": None, "long": False,
+                         "read_next": 0.0, "unread": 0, "answers": 0, "manual": None}
+                     for v in ("AB" if sub else "A")}
+
+    def _transmitting(self, now: float, since: float) -> bool:
+        """True while the rig transmits, or while that is still being asked."""
+        if (getattr(self, "_raw_last", None) or {}).get("Tx") == self.PM_TX:
+            return True
+        if not self._tx_on:
+            return False
+        if now - self._tx_last_ts < 1.5:
+            return self._tx_last
+        return now - since < self.ANT_TX_WAIT_S
+
+    def follow_antennas(self, khz: dict) -> None:
+        """khz = {"A": kHz, "B": kHz}, the accepted VFO frequencies. Called by the rig worker."""
+        if self._last_status != self.ST_ONLINE:
+            if RIG_ANTENNAS:
+                set_rig_antennas({})
+                for s in self._ant.values():
+                    s["main"] = s["rx_on"] = None
+            return
+        now = time.monotonic()
+        for vfo, s in self._ant.items():
+            self._follow_band(vfo, s, khz.get(vfo), now)
+            if not s["want"]:
+                self._manual_rx_antenna(vfo, s, now)
+            if not s["want"] and not s["manual"] and now >= s["read_next"] and s["unread"] < self.ANT_UNREAD_MAX:
+                s["read_next"], s["unread"] = now + self.ANT_READ_S, s["unread"] + 1
+                if s["unread"] == self.ANT_UNREAD_MAX and s["rx_on"] is None:
+                    LOG.info("omnirig: the rig does not answer the antenna question (AN) for VFO %s", vfo)
+                self._send_antenna(vfo)
+        set_rig_antennas({v: {"ant": s["main"], "rx": s["rx_on"],
+                              "pending": bool(s["want"] or s["manual"])}
+                          for v, s in self._ant.items()
+                          if s["rx_on"] is not None or s["unread"] >= self.ANT_UNREAD_MAX})
+
+    def _send_antenna(self, vfo: str, y: str = "") -> None:
+        """Select y (1-4, 5 = RX antenna) when given, then ask what is selected."""
+        p1 = "0" if vfo == "A" else "1"
+        if y in ("1", "2", "3", "4"):
+            self._ant[vfo]["main"] = int(y)
+        try:
+            if y:
+                self.rig.SendCustomCommand(f"AN{p1}{y};", 0, "")
+            self.rig.SendCustomCommand(f"AN{p1};", 6, ";")
+        except Exception as exc:
+            LOG.warning("omnirig: antenna command failed: %s", exc)
+
+    def request_rx_antenna(self, vfo: str, on: bool) -> None:
+        """RX antenna button on the Dashboard: a choice by hand, kept over band changes."""
+        s = self._ant.get(vfo)
+        if s:
+            now = time.monotonic()
+            s["manual"] = {"on": on, "start": now, "next": now, "left": 5, "sent": "", "seen": None}
+
+    def _manual_rx_antenna(self, vfo: str, s: dict, now: float) -> None:
+        m = s["manual"]
+        if not m:
+            return
+        name = "on" if m["on"] else "off"
+        if s["rx_on"] == m["on"]:
+            LOG.info("omnirig: RX antenna %s for VFO %s", name, vfo)
+            s["rx_ours"], s["manual"] = False, None
+            return
+        if now - m["start"] > self.ANT_MANUAL_S:
+            LOG.warning("omnirig: RX antenna %s for VFO %s not done (rig transmits or does not confirm)", name, vfo)
+            s["manual"] = None
+            return
+        if now < m["next"] or not m["left"] or self._transmitting(now, m["start"]):
+            return
+        if m["seen"] == s["answers"]:                        # last question not answered: only ask again
+            y = ""
+        elif m["on"]:
+            y = "5"
+        elif not s["main"]:     # RX antenna on, main antenna never seen: do not guess where the TX goes
+            LOG.warning("omnirig: main antenna of VFO %s not known - switch the RX antenna off on the rig", vfo)
+            s["manual"] = None
+            return
+        else:                   # select the main antenna again; when the RX antenna stays on, 5 toggles it
+            y = "5" if m["sent"] in ("1", "2", "3", "4") else str(s["main"])
+        m["sent"] = y or m["sent"]
+        m["left"], m["next"], m["seen"] = m["left"] - 1, now + self.ANT_RETRY_S, s["answers"]
+        self._send_antenna(vfo, y)
+
+    def _follow_band(self, vfo: str, s: dict, khz, now: float) -> None:
+        band = antenna_band(khz)
+        if band != s["band"]:
+            s["band"], s["since"] = band, now
+            s["main"], s["read_next"] = None, now            # the rig may recall another antenna
+        bands = ANTENNAS.get(vfo)
+        if bands and band and band != s["applied"] and now - s["since"] >= self.ANT_SETTLE_S:
+            want = bands.get(band, bands.get(""))
+            # rx: None = not read yet; cmd: "" = only read; main_sent: ANx1-4 sent for this change
+            s.update(applied=band, want=want, next=now, left=self.ANT_TRIES, cmd="", rx=None,
+                     main_sent=False, asked=False, silent=0, answer=None)
+            if want:
+                LOG.info("omnirig: VFO %s on %s m -> antenna %s", vfo, band, want.upper())
+        if not s["want"] or band != s["applied"]:
+            return
+        if s["answer"] is not None:
+            if self._antenna_step(vfo, s):
+                s["want"] = None
+                return
+            s["next"] = now
+        if now < s["next"] or self._transmitting(now, s["next"]):
+            return
+        if s["asked"]:                                       # the last question was not answered
+            s["silent"] += 1
+            if s["cmd"] == "5":
+                s["cmd"] = ""                                # maybe done: ask, do not toggle it back
+            elif s["silent"] >= 2 and not s["cmd"]:          # set the antenna without knowing the old one
+                s["cmd"] = s["want"][0]
+                if s["rx"] is None:
+                    s["rx"] = s["want"].endswith("+rx")
+        if not s["left"]:
+            LOG.warning("omnirig: the rig did not confirm antenna %s for VFO %s (%s m) - check it on the rig",
+                        s["want"].upper(), vfo, band)
+            s["want"] = None
+            return
+        s["left"], s["next"], s["asked"] = s["left"] - 1, now + self.ANT_RETRY_S, True
+        s["main_sent"] = s["main_sent"] or bool(s["cmd"])
+        self._send_antenna(vfo, s["cmd"])
+
+    def _antenna_step(self, vfo: str, s: dict) -> bool:
+        """Use the rig's answer: True when the antenna is right, otherwise s["cmd"] is the next command."""
+        y, s["answer"] = s["answer"], None
+        want, want_rx = s["want"][0], s["want"].endswith("+rx")
+        rx_on = y > 4
+        if s["rx"] is None:                 # state before the change; "ours" = put on for the last band
+            s["rx"] = want_rx or (rx_on and not s["rx_ours"])
+        if y == 5 and not s["long"]:
+            # may mean "RX antenna" whatever the main antenna is: only trusted after ANx1-4 was sent
+            main_ok = s["main_sent"] and (s["cmd"] == "5" or want == "1")
+        else:
+            main_ok = str(y - 4 if rx_on else y) == want
+        if main_ok and rx_on == s["rx"]:
+            s["rx_ours"] = want_rx
+            LOG.info("omnirig: rig confirms antenna %s for VFO %s%s", want, vfo, ", RX antenna on" if rx_on else "")
+            return True
+        # RX antenna to be switched on, or still on after the main antenna was selected again
+        s["cmd"] = "5" if main_ok and (s["rx"] or s["cmd"] in ("1", "2", "3", "4")) else want
+        return False
+
+    def _on_antenna_reply(self, text: str) -> None:
+        found = self.AN_REPLY.findall(text)
+        if not found and text != self._ant_odd:
+            self._ant_odd = text
+            LOG.info("omnirig: antenna answer not understood: %s", text)
+        for p1, y, rx in found:
+            s = self._ant.get("A" if p1 == "0" else "B")
+            if not s:
+                continue
+            y = int(y)
+            if rx and y <= 4:                                # ANxyr; -> the same as y = 1-8
+                y, s["long"] = y + 4 * int(rx), True
+            s["rx_on"], s["unread"], s["answers"] = y > 4, 0, s["answers"] + 1
+            s["long"] = s["long"] or y > 5                   # this rig answers 5-8, so 5 = ANT 1 + RX
+            if y != 5:
+                s["main"] = y - 4 if y > 4 else y
+            elif s["long"]:
+                s["main"] = 1
+            # else 5 may only mean "RX antenna": keep the main antenna that was seen or sent before
+            if s["want"] and s["asked"]:
+                s["answer"], s["asked"], s["silent"] = y, False, 0
 
     def _send_md_query(self):
         try:
@@ -1602,7 +1862,12 @@ class OmniRigBackend:
             m = self.TX_REPLY.search(self._as_text(reply))
             if m:
                 self._tx_answered = True
-                self._pending.append(("tx", m.group(1) != "0"))    # 1 = CAT TX, 2 = PTT / rig TX
+                self._tx_last, self._tx_last_ts = m.group(1) != "0", time.monotonic()
+                if SDR_HOLD_TX:
+                    self._pending.append(("tx", self._tx_last))    # 1 = CAT TX, 2 = PTT / rig TX
+            return
+        if cmd.startswith("AN"):
+            self._on_antenna_reply(self._as_text(reply))
             return
         if cmd.startswith("MD0"):
             text = self._as_text(reply).strip()
@@ -2841,6 +3106,7 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
     next_poll = 0.0
     pending_hz = stale_hz = None
     pending_until = 0.0
+    follow_antennas = getattr(rig, "follow_antennas", None)
     tx_check = time.monotonic() + 15.0 if SDR_HOLD_TX and rig.name not in ("hrd", "hrdip") else 0.0
 
     while not stop.is_set():
@@ -2860,6 +3126,9 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
                 pending["opp_delta"] = pending.get("opp_delta", 0) + c["delta"] * c["step"]
             elif a == "set_mode":
                 pending["set_mode"] = c["mode"]
+            elif a == "rx_antenna":
+                if hasattr(rig, "request_rx_antenna"):
+                    rig.request_rx_antenna(c["vfo"], c["on"])
             elif a == "opp_freq":
                 pending["opp_freq"] = c["hz"]
                 pending.pop("opp_delta", None)
@@ -2979,6 +3248,10 @@ def rig_worker(rig, stop: threading.Event, ready: threading.Event, result: dict,
                 if get_state()["freq_khz"] != new:
                     set_state(freq_khz=new)
                     LOG.debug("rig->%s %.3f kHz", vfo, new)
+
+        if follow_antennas:
+            st = get_state()
+            follow_antennas({ACTIVE_VFO: st.get("freq_khz"), opposite_vfo(): st.get("freq_b_khz")})
 
         if tx_check and now >= tx_check:
             tx_check = 0.0
@@ -3524,7 +3797,17 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception:
             payload = {}
 
-        if path.startswith("/set"):
+        if path == "/antenna":
+            # RX antenna button of the Dashboard. A web page always sends an Origin: not allowed.
+            v, on = payload.get("vfo"), payload.get("rx")
+            if self.headers.get("Origin"):
+                self._out({"error": "only from the Dashboard"}, 403)
+            elif (RIG_ANTENNAS.get(v) or {}).get("rx") is None or not isinstance(on, bool):
+                self._out({"error": "no antenna known for this VFO"}, 409)
+            else:
+                _commands.put({"action": "rx_antenna", "vfo": v, "on": on})
+                self._out({"ok": True})
+        elif path.startswith("/set"):
             f = payload.get("freq_khz")
             m = payload.get("mode")
             ignored = False
@@ -4792,6 +5075,13 @@ CLI_OPTIONS = [
     ("--sdr-hold-on-tx", "rig", "sdr_hold_on_tx",
      dict(action=argparse.BooleanOptionalAction,
           help="SDR / RRXP pages keep their frequency while the rig transmits (FT8 split Fake It)")),
+    ("--antenna-auto", "rig", "antenna_auto",
+     dict(action=argparse.BooleanOptionalAction,
+          help="set the antenna per band automatically (no = the antenna table is kept but not used)")),
+    ("--antenna-per-band", "rig", "antenna_per_band",
+     dict(help="Yaesu antenna input per band through OmniRig, e.g. \"1, 60m=4, 6m=4\" (1 = all other bands), off")),
+    ("--antenna-per-band-b", "rig", "antenna_per_band_b",
+     dict(help="the same for VFO B (FTDX-9000 / 101): same (as VFO A), off, or a list of its own")),
     # servers
     ("--http-port", "http", "port", dict(type=int)),
     ("--rigctld", "rigctld", "enabled", dict(action=argparse.BooleanOptionalAction)),
@@ -4931,7 +5221,7 @@ def show_config(cfg: configparser.ConfigParser, source: Optional[Path]) -> None:
 
 def main() -> int:
     global ACTIVE_VFO, _step_index, MODE_WRITABLE, ACCEPT_CLIENT_MODE, IARU_REGION, IARU_MARGIN_HZ
-    global FOLLOW_ONLY, SDR_HOLD_TX
+    global FOLLOW_ONLY, SDR_HOLD_TX, ANTENNAS
 
     args = build_arg_parser().parse_args()
     logging.basicConfig(
@@ -4980,6 +5270,19 @@ def main() -> int:
         if rig.name in ("hrd", "hrdip"):
             LOG.warning("sdr_hold_on_tx: the TX state is not read through HRD (backend %s) - no effect "
                         "unless N1MM+ reports it ([n1mm] track_tx)", rig.name)
+    try:
+        ANTENNAS = antennas_from_ini(rsec.get("antenna_per_band", ""), rsec.get("antenna_per_band_b", "same"))
+    except ValueError as exc:
+        ANTENNAS = {}
+        LOG.error("[rig] antenna_per_band: %s - antennas are not switched. Example: 1, 60m=4, 6m=4", exc)
+    if not rsec.getboolean("antenna_auto", True):
+        ANTENNAS = {}
+    if ANTENNAS and rig.name != "omnirig":
+        LOG.warning("antenna_per_band only works with backend omnirig (now %s) - no effect", rig.name)
+    elif ANTENNAS:
+        for v, bands in ANTENNAS.items():
+            LOG.info("[startup] antenna per band, VFO %s: %s", v, ", ".join(
+                f"{b} m = {a}" if b else f"other bands = {a}" for b, a in bands.items()))
     _Handler.backend_name = rig.name
     LOG.info("[startup] backend = %s (mode %s)", rig.name,
              "writable" if MODE_WRITABLE else "read-only")

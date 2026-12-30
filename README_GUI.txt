@@ -1,6 +1,6 @@
-RRXP communicator GUI 1.4.37  (rrxp_gui.exe)
+RRXP communicator GUI 1.4.38  (rrxp_gui.exe)
 ============================================
-Control panel with built-in web browser for RRXP communicator 1.4.37.
+Control panel with built-in web browser for RRXP communicator 1.4.38.
 rrxp_gui.exe contains the complete engine: rrxp_communicator.exe is not
 needed to use the GUI (it stays available for console use).
 Do not run both at the same time: they use the same ports.
@@ -98,6 +98,20 @@ The Dashboard shows the direction each RRXP page listens on (RRXP direction,
 new in 1.4.28) and the rotator ports under Services.
 Settings > Rotator turns it off or changes the ports (Save + restart engine,
 then reopen the page). Only in the built-in browser, not in Chrome/Edge.
+
+ANTENNA PER BAND (new in 1.4.38, Yaesu through OmniRig)
+The Dashboard shows the antenna the rig reports for VFO A and B (row "Antenna")
+with a button "RX ANT" that switches the RX antenna on or off, also without the
+automatic selection. An RX antenna switched on there stays on after a band change.
+Settings > Antenna per band: "Set the antenna automatically per band" turns the
+automatic selection on or off. Below it is a table with a row per band and a column for VFO A
+and VFO B: no change, ANT 1-4, or ANT 1-4 + RX (also the RX antenna). "All" fills a
+column; "VFO B the same as VFO A" keeps both equal (VFO B: FTDX-9000 / 101 only).
+The antenna is set when the engine starts and when the VFO comes on another band,
+about 1 s after the change and never while the rig transmits. An antenna chosen by
+hand on the rig stays until the next band change; an RX antenna switched on by hand
+stays on. The Log tab shows "VFO A on 60 m -> antenna 4" and whether the rig
+confirmed it. INI: [rig] antenna_per_band = 1, 60m=4, 6m=4, antenna_per_band_b = same
 
 ZOOM IN THE BUILT-IN BROWSER (new in 1.4.20)
 Ctrl + and Ctrl - (also on the numeric keypad) zoom a browser window in and

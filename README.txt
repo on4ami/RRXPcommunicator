@@ -1,4 +1,4 @@
-RRXP communicator 1.4.37
+RRXP communicator 1.4.38
 ========================
 Multi-user patch release for at least 25 simultaneous web users. The default
 CAT capacity is 32, with burst-safe connection handling and configurable
@@ -71,6 +71,10 @@ INI (rrxp_communicator.ini in the install folder)
                iaru_margin_khz = 50: kHz still allowed outside the band edges
                sdr_hold_on_tx = yes | no: SDR / RRXP pages keep their frequency while the
                rig transmits, for FT8 split "Fake It" (default no; not with hrd / hrdip)
+               antenna_auto = yes | no: use the antenna lists below (default yes)
+               antenna_per_band = 1, 60m=4, 6m=4: antenna input of a Yaesu per band,
+               backend omnirig only (1 = all other bands; 4+rx = also the RX antenna;
+               empty = off, default); antenna_per_band_b = same | off | list for VFO B
   [tmate2]     enabled, step_hz, main_reverse / e1_reverse / e2_reverse
   [rc28]       Icom RC-28: enabled, tx / f1 / f2 button actions, reverse,
                acceleration, fine_divisor (see ICOM RC-28 below)
